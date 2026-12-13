@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 const tg = (window as unknown as {
   Telegram?: {
     WebApp?: {
+      initData?: string;
       ready?: () => void;
       expand?: () => void;
       close?: () => void;
@@ -17,6 +18,8 @@ const tg = (window as unknown as {
     };
   };
 }).Telegram?.WebApp;
+
+const isTgMiniApp = Boolean(tg?.initData && tg?.CloudStorage?.getItems && tg?.CloudStorage?.setItem);
 
 if (tg) {
   tg.ready?.();
@@ -573,15 +576,18 @@ function sanitizeCooldownArray(raw: unknown, len: number, maxMs: number, flagIss
   return out;
 }
 
-function loadAndSanitizeState(): { state: State; repaired: boolean } {
+function loadAndSanitizeState(overrideRaw?: unknown): { state: State; repaired: boolean } {
   const base = defaultState();
   let repaired = false;
   const flag = () => { repaired = true; };
   let hasBoxesInSave = false;
 
-  const mainParsed = safeParse(SAVE);
-  if (mainParsed.error) flag();
-  const raw = mainParsed.data;
+  let raw: unknown = overrideRaw;
+  if (overrideRaw === undefined && !isTgMiniApp) {
+    const mainParsed = safeParse(SAVE);
+    if (mainParsed.error) flag();
+    raw = mainParsed.data;
+  }
 
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const o = raw as Record<string, unknown>;
@@ -831,7 +837,7 @@ const NAMES = ('Петя Вася Коля Саня Гена Толик Миша
 
 const loaded = loadAndSanitizeState();
 const state: State = loaded.state;
-const saveWasRepaired = loaded.repaired;
+let saveWasRepaired = loaded.repaired;
 
 const costs = {
   detector: () => 400,
@@ -1087,62 +1093,35 @@ function injectUiStyles() {
   document.head.appendChild(css);
 }
 
-let cloudSyncStarted = false;
 let cloudLastPushAt = 0;
 let cloudPushTimer: number | undefined;
 const CLOUD_CHUNK = 3800;
 const CLOUD_MAX_CHUNKS = 8;
 
-function cloudPush(json: string, ts: number, force = false) {
-  const cs = tg?.CloudStorage;
-  if (!cs?.setItem) return;
+function cloudPush(json: string, force = false, onDone?: () => void) {
+  if (!isTgMiniApp || !tg?.CloudStorage?.setItem) {
+    onDone?.();
+    return;
+  }
+  const cs = tg.CloudStorage;
   const send = () => {
     cloudLastPushAt = Date.now();
     cloudPushTimer = undefined;
     const encoded = encodeSave(json);
     const n = Math.min(CLOUD_MAX_CHUNKS, Math.ceil(encoded.length / CLOUD_CHUNK));
+    let pending = n + 1;
+    const done = () => { if (--pending <= 0) onDone?.(); };
     for (let i = 0; i < n; i++) {
-      cs.setItem!(`st_${i}`, encoded.slice(i * CLOUD_CHUNK, (i + 1) * CLOUD_CHUNK));
+      cs.setItem!(`st_${i}`, encoded.slice(i * CLOUD_CHUNK, (i + 1) * CLOUD_CHUNK), done);
     }
-    cs.setItem!('st_n', String(n));
-    cs.setItem!('st_ts', String(ts));
+    cs.setItem!('st_n', String(n), done);
   };
-  if (force || Date.now() - cloudLastPushAt >= 4000) {
+  if (force || Date.now() - cloudLastPushAt >= 3000) {
     if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = undefined; }
     send();
   } else if (!cloudPushTimer) {
-    cloudPushTimer = window.setTimeout(send, 4000);
+    cloudPushTimer = window.setTimeout(send, 3000);
   }
-}
-
-function syncCloudSave(onSynced?: () => void) {
-  if (cloudSyncStarted) return;
-  cloudSyncStarted = true;
-  const cs = tg?.CloudStorage;
-  if (!cs?.getItems) return;
-  const keys = ['st_n', 'st_ts', ...Array.from({ length: CLOUD_MAX_CHUNKS }, (_, i) => `st_${i}`)];
-  cs.getItems(keys, (err, vals) => {
-    if (err || !vals) return;
-    const n = Number(vals.st_n) || 0;
-    const cloudTs = Number(vals.st_ts) || 0;
-    if (n > 0 && cloudTs > state.lastSeen) {
-      let raw = '';
-      for (let i = 0; i < Math.min(n, CLOUD_MAX_CHUNKS); i++) raw += vals[`st_${i}`] ?? '';
-      try {
-        const decoded = decodeSave(raw);
-        const parsed = JSON.parse(decoded);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          if (safeSetItem(SAVE, JSON.stringify(parsed))) {
-            onSynced?.();
-            window.location.reload();
-            return;
-          }
-        }
-      } catch { /* ignore invalid cloud payload */ }
-    } else if (state.lastSeen > cloudTs) {
-      cloudPush(JSON.stringify(state), state.lastSeen, true);
-    }
-  });
 }
 
 function saveState(forceCloud = false): boolean {
@@ -1150,9 +1129,11 @@ function saveState(forceCloud = false): boolean {
   if (now > state.maxSeenTime) state.maxSeenTime = now;
   state.lastSeen = Math.max(state.lastSeen, now);
   const json = JSON.stringify(state);
-  const ok = safeSetItem(SAVE, json);
-  if (ok) cloudPush(json, state.lastSeen, forceCloud);
-  return ok;
+  if (isTgMiniApp) {
+    cloudPush(json, forceCloud);
+    return true;
+  }
+  return safeSetItem(SAVE, json);
 }
 
 function encodeSave(json: string): string {
@@ -1225,7 +1206,6 @@ class Main extends Phaser.Scene {
 
   buildSprites() {
     ensureSprites(this);
-    syncCloudSave();
   }
 
   applyAntialias() {
@@ -1312,7 +1292,6 @@ class Main extends Phaser.Scene {
       saveState();
     }
     this.applyOffline();
-    syncCloudSave();
     this.lastDayStr = localDateStr(0);
     this.dailyPending = true;
     if (saveWasRepaired) {
@@ -1590,8 +1569,11 @@ class Main extends Phaser.Scene {
     this.resetting = true;
     const { volume, muted, snowCover, snowfall, antialias, ecoMode } = state;
     const resetJson = JSON.stringify({ volume, muted, snowCover, snowfall, antialias, ecoMode, tutorialDone: true, lastSeen: Date.now() });
+    if (isTgMiniApp) {
+      cloudPush(resetJson, true, () => window.location.reload());
+      return;
+    }
     safeSetItem(SAVE, resetJson);
-    cloudPush(resetJson, Date.now(), true);
     try { localStorage.removeItem(BOX_KEY); } catch { /* ignore */ }
     window.location.reload();
   }
@@ -3867,7 +3849,12 @@ class Main extends Phaser.Scene {
           throw new Error('no save keys');
         }
         this.resetting = true;
-        if (!safeSetItem(SAVE, JSON.stringify(parsed))) {
+        const importedJson = JSON.stringify(parsed);
+        if (isTgMiniApp) {
+          cloudPush(importedJson, true, () => window.location.reload());
+          return;
+        }
+        if (!safeSetItem(SAVE, importedJson)) {
           this.resetting = false;
           msg.style.color = '#ff5252';
           msg.textContent = 'Ошибка записи в localStorage.';
@@ -4917,7 +4904,6 @@ class TutorialScene extends Phaser.Scene {
     this.hintAct = undefined;
 
     ensureSprites(this);
-    syncCloudSave();
     injectUiStyles();
     this.game.canvas.style.imageRendering = state.antialias ? 'auto' : 'pixelated';
     this.textures.each((tex: Phaser.Textures.Texture) => {
@@ -5649,13 +5635,45 @@ class TutorialScene extends Phaser.Scene {
   }
 }
 
-new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  width: window.innerWidth,
-  height: window.innerHeight,
-  render: { antialias: state.antialias, pixelArt: false },
-  scene: [Main, TutorialScene],
-  fps: { limit: state.ecoMode ? 30 : 0 },
-  scale: { mode: Phaser.Scale.RESIZE },
-});
+const bootGame = () => {
+  new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game',
+    width: window.innerWidth,
+    height: window.innerHeight,
+    render: { antialias: state.antialias, pixelArt: false },
+    scene: [Main, TutorialScene],
+    fps: { limit: state.ecoMode ? 30 : 0 },
+    scale: { mode: Phaser.Scale.RESIZE },
+  });
+};
+
+if (isTgMiniApp && tg?.CloudStorage?.getItems) {
+  let started = false;
+  const startOnce = () => {
+    if (started) return;
+    started = true;
+    bootGame();
+  };
+  const keys = ['st_n', ...Array.from({ length: CLOUD_MAX_CHUNKS }, (_, i) => `st_${i}`)];
+  const fallback = window.setTimeout(startOnce, 2500);
+  tg.CloudStorage.getItems(keys, (err, vals) => {
+    window.clearTimeout(fallback);
+    if (!err && vals) {
+      const n = Number(vals.st_n) || 0;
+      if (n > 0) {
+        let raw = '';
+        for (let i = 0; i < Math.min(n, CLOUD_MAX_CHUNKS); i++) raw += vals[`st_${i}`] ?? '';
+        try {
+          const parsed = JSON.parse(decodeSave(raw));
+          const res = loadAndSanitizeState(parsed);
+          Object.assign(state, res.state);
+          saveWasRepaired = res.repaired;
+        } catch { /* ignore invalid cloud payload */ }
+      }
+    }
+    startOnce();
+  });
+} else {
+  bootGame();
+}
