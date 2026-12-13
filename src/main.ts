@@ -2077,7 +2077,7 @@ class Main extends Phaser.Scene {
     else if (kind === 'ach') this.renderAchievements();
     else if (kind === 'daily') this.renderDaily();
     else if (kind === 'donate') this.renderDonate();
-    else if (kind === 'saveIO') { this.input.keyboard?.disableGlobalCapture(); this.renderSaveIO(); }
+    else if (kind === 'saveIO') { if (isTgMiniApp) return; this.input.keyboard?.disableGlobalCapture(); this.renderSaveIO(); }
     this.treeEl.style.display = 'flex';
   }
 
@@ -4179,11 +4179,13 @@ class Main extends Phaser.Scene {
         state.ecoMode = !state.ecoMode; this.save(); window.location.reload();
       }));
     } else {
-      const ioBtn = document.createElement('button');
-      ioBtn.className = 'set-btn teal';
-      ioBtn.textContent = 'Открыть';
-      ioBtn.onclick = () => this.openModal('saveIO');
-      addRow('Экспорт / импорт', 'Скопировать резервную копию или загрузить сохранение', ioBtn);
+      if (!isTgMiniApp) {
+        const ioBtn = document.createElement('button');
+        ioBtn.className = 'set-btn teal';
+        ioBtn.textContent = 'Открыть';
+        ioBtn.onclick = () => this.openModal('saveIO');
+        addRow('Экспорт / импорт', 'Скопировать резервную копию или загрузить сохранение', ioBtn);
+      }
 
       const rstBtn = document.createElement('button');
       rstBtn.className = 'set-btn warn';
