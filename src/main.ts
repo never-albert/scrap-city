@@ -5426,10 +5426,7 @@ class TutorialScene extends Phaser.Scene {
     this.cameras.main.setBounds(bx, by, Math.max(TUT_W, sw), Math.max(TUT_H, sh));
     this.fullText.setPosition(sw / 2, sh - (sw < 420 ? 150 : 120));
     if (this.joyPointerId === null) this.resetJoyVisual();
-    if (tg?.BackButton) {
-      if (this.menuOpen) tg.BackButton.hide?.();
-      else tg.BackButton.show?.();
-    }
+    tg?.BackButton?.hide?.();
     this.updateBanner(true);
   }
 
