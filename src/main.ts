@@ -11,6 +11,7 @@ const tg = (window as unknown as {
       setHeaderColor?: (color: string) => void;
       setBackgroundColor?: (color: string) => void;
       BackButton?: { show?: () => void; hide?: () => void; onClick?: (cb: () => void) => void };
+      openInvoice?: (url: string, cb?: (status: string) => void) => void;
       CloudStorage?: {
         setItem?: (key: string, value: string, cb?: (err: unknown, ok?: boolean) => void) => void;
         getItems?: (keys: string[], cb: (err: unknown, values?: Record<string, string>) => void) => void;
@@ -2075,6 +2076,7 @@ class Main extends Phaser.Scene {
     else if (kind === 'bench') this.renderBench();
     else if (kind === 'ach') this.renderAchievements();
     else if (kind === 'daily') this.renderDaily();
+    else if (kind === 'donate') this.renderDonate();
     else if (kind === 'saveIO') { this.input.keyboard?.disableGlobalCapture(); this.renderSaveIO(); }
     this.treeEl.style.display = 'flex';
   }
@@ -2213,6 +2215,9 @@ class Main extends Phaser.Scene {
     });
     mkItem(`ДОСТИЖЕНИЯ (${state.ach.length}/${ACHIEVEMENTS.length})`, () => {
       this.openModal('ach');
+    });
+    mkItem('ДОНАТ ⭐', () => {
+      this.openModal('donate');
     });
     mkItem('НАСТРОЙКИ', () => {
       this.returnToMenu = true;
@@ -3621,6 +3626,90 @@ class Main extends Phaser.Scene {
       }
     }
     if (unlocked > 0 && !silent) audio.pickup('rare');
+  }
+
+  renderDonate() {
+    const win = this.panel('Донат — Боксы');
+    win.style.width = 'min(420px,92vw)';
+    if (!isTgMiniApp) {
+      const p = win.appendChild(document.createElement('p'));
+      p.style.cssText = 'margin:8px 0 12px;color:#cfd8dc;line-height:1.4';
+      p.textContent = 'Покупка боксов за Telegram Stars доступна только при запуске игры в Telegram Mini App.';
+      const link = win.appendChild(document.createElement('a'));
+      link.href = 'https://t.me/scrap_city_bot/play';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = '⭐ Открыть в Telegram';
+      link.style.cssText = 'display:inline-block;padding:10px 16px;background:#1565c0;color:#fff;text-decoration:none;border-radius:6px;font-weight:bold;margin-bottom:12px';
+      win.appendChild(document.createElement('br'));
+      this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
+      return;
+    }
+
+    let count = 1;
+    const info = win.appendChild(document.createElement('div'));
+    info.style.cssText = 'margin-bottom:10px;color:#cfd8dc;font-size:13px';
+    info.textContent = `У вас боксов: ${state.cases} • Курс: 1 бокс = 1 ⭐`;
+
+    const presets = win.appendChild(document.createElement('div'));
+    presets.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:10px';
+
+    const row = win.appendChild(document.createElement('div'));
+    row.style.cssText = 'display:flex;align-items:center;gap:8px;justify-content:center;margin-bottom:12px';
+    const range = row.appendChild(document.createElement('input'));
+    range.type = 'range'; range.min = '1'; range.max = '1000'; range.value = '1';
+    range.style.cssText = 'flex:1;accent-color:#fdd835';
+    const numIn = row.appendChild(document.createElement('input'));
+    numIn.type = 'number'; numIn.min = '1'; numIn.max = '1000'; numIn.value = '1';
+    numIn.style.cssText = 'width:70px;padding:6px;background:#1c252b;color:#fff;border:2px solid #546e7a;text-align:center;font:inherit';
+
+    const buyBtn = this.btn(win, '', async () => {
+      if (!tg?.openInvoice) { this.showToast('Оплата недоступна в этой версии Telegram'); return; }
+      buyBtn.disabled = true;
+      buyBtn.textContent = 'Создаём счёт...';
+      try {
+        const res = await fetch(`https://scrap-city-game.netlify.app/.netlify/functions/stars?count=${count}`);
+        const data = await res.json();
+        if (!res.ok || !data?.url) throw new Error(data?.error || 'Ошибка создания счёта');
+        tg.openInvoice(data.url, status => {
+          if (status === 'paid') {
+            state.cases += count;
+            this.save();
+            audio.sell();
+            this.showToast(`Куплено боксов: +${count}!`);
+            this.renderDonate();
+          } else {
+            updateBuy();
+          }
+        });
+      } catch (e) {
+        this.showToast(e instanceof Error ? e.message : 'Ошибка оплаты');
+        updateBuy();
+      }
+    }, '#2e7d32');
+
+    const updateBuy = () => {
+      buyBtn.disabled = false;
+      buyBtn.textContent = `Купить ${count} бокс. за ${count} ⭐`;
+    };
+    const setCount = (v: number) => {
+      count = Phaser.Math.Clamp(Math.floor(v) || 1, 1, 1000);
+      range.value = String(count);
+      numIn.value = String(count);
+      updateBuy();
+    };
+    [1, 10, 50, 100, 500, 1000].forEach(n => {
+      const b = presets.appendChild(document.createElement('button'));
+      b.textContent = `×${n}`;
+      b.style.cssText = 'padding:5px 9px;background:#37474f;font-size:12px';
+      b.onclick = () => setCount(n);
+    });
+    range.oninput = () => setCount(Number(range.value));
+    numIn.onchange = () => setCount(Number(numIn.value));
+    updateBuy();
+
+    win.appendChild(document.createElement('br'));
+    this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
   }
 
   renderAchievements() {
