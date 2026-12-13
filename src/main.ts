@@ -10,6 +10,10 @@ const tg = (window as unknown as {
       setHeaderColor?: (color: string) => void;
       setBackgroundColor?: (color: string) => void;
       BackButton?: { show?: () => void; hide?: () => void; onClick?: (cb: () => void) => void };
+      CloudStorage?: {
+        setItem?: (key: string, value: string, cb?: (err: unknown, ok?: boolean) => void) => void;
+        getItems?: (keys: string[], cb: (err: unknown, values?: Record<string, string>) => void) => void;
+      };
     };
   };
 }).Telegram?.WebApp;
@@ -1083,11 +1087,72 @@ function injectUiStyles() {
   document.head.appendChild(css);
 }
 
-function saveState(): boolean {
+let cloudSyncStarted = false;
+let cloudLastPushAt = 0;
+let cloudPushTimer: number | undefined;
+const CLOUD_CHUNK = 3800;
+const CLOUD_MAX_CHUNKS = 8;
+
+function cloudPush(json: string, ts: number, force = false) {
+  const cs = tg?.CloudStorage;
+  if (!cs?.setItem) return;
+  const send = () => {
+    cloudLastPushAt = Date.now();
+    cloudPushTimer = undefined;
+    const encoded = encodeSave(json);
+    const n = Math.min(CLOUD_MAX_CHUNKS, Math.ceil(encoded.length / CLOUD_CHUNK));
+    for (let i = 0; i < n; i++) {
+      cs.setItem!(`st_${i}`, encoded.slice(i * CLOUD_CHUNK, (i + 1) * CLOUD_CHUNK));
+    }
+    cs.setItem!('st_n', String(n));
+    cs.setItem!('st_ts', String(ts));
+  };
+  if (force || Date.now() - cloudLastPushAt >= 4000) {
+    if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = undefined; }
+    send();
+  } else if (!cloudPushTimer) {
+    cloudPushTimer = window.setTimeout(send, 4000);
+  }
+}
+
+function syncCloudSave(onSynced?: () => void) {
+  if (cloudSyncStarted) return;
+  cloudSyncStarted = true;
+  const cs = tg?.CloudStorage;
+  if (!cs?.getItems) return;
+  const keys = ['st_n', 'st_ts', ...Array.from({ length: CLOUD_MAX_CHUNKS }, (_, i) => `st_${i}`)];
+  cs.getItems(keys, (err, vals) => {
+    if (err || !vals) return;
+    const n = Number(vals.st_n) || 0;
+    const cloudTs = Number(vals.st_ts) || 0;
+    if (n > 0 && cloudTs > state.lastSeen) {
+      let raw = '';
+      for (let i = 0; i < Math.min(n, CLOUD_MAX_CHUNKS); i++) raw += vals[`st_${i}`] ?? '';
+      try {
+        const decoded = decodeSave(raw);
+        const parsed = JSON.parse(decoded);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          if (safeSetItem(SAVE, JSON.stringify(parsed))) {
+            onSynced?.();
+            window.location.reload();
+            return;
+          }
+        }
+      } catch { /* ignore invalid cloud payload */ }
+    } else if (state.lastSeen > cloudTs) {
+      cloudPush(JSON.stringify(state), state.lastSeen, true);
+    }
+  });
+}
+
+function saveState(forceCloud = false): boolean {
   const now = Date.now();
   if (now > state.maxSeenTime) state.maxSeenTime = now;
   state.lastSeen = Math.max(state.lastSeen, now);
-  return safeSetItem(SAVE, JSON.stringify(state));
+  const json = JSON.stringify(state);
+  const ok = safeSetItem(SAVE, json);
+  if (ok) cloudPush(json, state.lastSeen, forceCloud);
+  return ok;
 }
 
 function encodeSave(json: string): string {
@@ -1160,6 +1225,7 @@ class Main extends Phaser.Scene {
 
   buildSprites() {
     ensureSprites(this);
+    syncCloudSave();
   }
 
   applyAntialias() {
@@ -1246,6 +1312,7 @@ class Main extends Phaser.Scene {
       saveState();
     }
     this.applyOffline();
+    syncCloudSave();
     this.lastDayStr = localDateStr(0);
     this.dailyPending = true;
     if (saveWasRepaired) {
@@ -1256,14 +1323,17 @@ class Main extends Phaser.Scene {
       this.lifecycleListenersAttached = true;
       document.addEventListener('visibilitychange', () => {
         if (!this.scene.isActive()) return;
-        if (document.hidden) this.save();
-        else {
+        if (document.hidden) {
+          if (!this.resetting) { this.checkAchievements(); saveState(true); }
+        } else {
           this.applyOffline();
           this.dailyPending = true;
           this.maybeOpenDaily();
         }
       });
-      window.addEventListener('pagehide', () => this.save());
+      window.addEventListener('pagehide', () => {
+        if (!this.resetting) { this.checkAchievements(); saveState(true); }
+      });
     }
 
     // Виртуальный джойстик
@@ -1519,7 +1589,9 @@ class Main extends Phaser.Scene {
     }
     this.resetting = true;
     const { volume, muted, snowCover, snowfall, antialias, ecoMode } = state;
-    safeSetItem(SAVE, JSON.stringify({ volume, muted, snowCover, snowfall, antialias, ecoMode, tutorialDone: true }));
+    const resetJson = JSON.stringify({ volume, muted, snowCover, snowfall, antialias, ecoMode, tutorialDone: true, lastSeen: Date.now() });
+    safeSetItem(SAVE, resetJson);
+    cloudPush(resetJson, Date.now(), true);
     try { localStorage.removeItem(BOX_KEY); } catch { /* ignore */ }
     window.location.reload();
   }
@@ -4845,6 +4917,7 @@ class TutorialScene extends Phaser.Scene {
     this.hintAct = undefined;
 
     ensureSprites(this);
+    syncCloudSave();
     injectUiStyles();
     this.game.canvas.style.imageRendering = state.antialias ? 'auto' : 'pixelated';
     this.textures.each((tex: Phaser.Textures.Texture) => {
