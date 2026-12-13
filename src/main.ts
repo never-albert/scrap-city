@@ -1,5 +1,27 @@
 import Phaser from 'phaser';
 
+const tg = (window as unknown as {
+  Telegram?: {
+    WebApp?: {
+      ready?: () => void;
+      expand?: () => void;
+      close?: () => void;
+      disableVerticalSwipes?: () => void;
+      setHeaderColor?: (color: string) => void;
+      setBackgroundColor?: (color: string) => void;
+      BackButton?: { show?: () => void; hide?: () => void; onClick?: (cb: () => void) => void };
+    };
+  };
+}).Telegram?.WebApp;
+
+if (tg) {
+  tg.ready?.();
+  tg.expand?.();
+  tg.disableVerticalSwipes?.();
+  tg.setHeaderColor?.('#141a20');
+  tg.setBackgroundColor?.('#1b1b22');
+}
+
 type MetalKey = 'iron' | 'alu' | 'copper' | 'rare';
 type Stock = Record<MetalKey, number>;
 type Place = 'city' | 'lift' | 'hall' | 'flat';
@@ -1367,6 +1389,10 @@ class Main extends Phaser.Scene {
       by += b.t.height + 5;
     });
     if (this.joyPointerId === null) this.resetJoyVisual();
+    if (tg?.BackButton) {
+      if (this.menuOpen) tg.BackButton.hide?.();
+      else tg.BackButton.show?.();
+    }
     const btnBottom = compact ? 32 : 10;
     this.invBtn?.setFontSize(compact ? 12 : 14).setPosition(this.scale.width - 10, this.scale.height - btnBottom).setVisible(!this.menuOpen && !this.settingsOpen && !this.pauseOpen && this.place !== 'lift' && this.place !== 'hall');
     this.treeBtn?.setFontSize(compact ? 12 : 14).setPosition(this.scale.width - 10, this.scale.height - btnBottom - (compact ? 42 : 46)).setVisible(this.isTouchUI() && !this.menuOpen && !this.settingsOpen && !this.pauseOpen && this.place !== 'lift' && this.place !== 'hall');
@@ -1911,6 +1937,17 @@ class Main extends Phaser.Scene {
     });
     if (!this.escListenerAttached) {
       this.escListenerAttached = true;
+      const handleBack = () => {
+        if (!this.scene.isActive()) return;
+        if (this.settingsOpen) { this.closeSettings(); return; }
+        if (this.buildMenuOpen) { this.closeBuildMenu(); return; }
+        if (this.placing) { this.cancelPlacing(); return; }
+        if (this.invOpen) { this.closeInventory(); return; }
+        if (this.menuOpen) return;
+        if (this.pauseOpen) { this.closePause(); return; }
+        this.openPause();
+      };
+      tg?.BackButton?.onClick?.(handleBack);
       window.addEventListener('keydown', (e: KeyboardEvent) => {
         if (e.repeat || !this.scene.isActive()) return;
         if (e.code === 'KeyB') {
@@ -1921,13 +1958,7 @@ class Main extends Phaser.Scene {
           return;
         }
         if (e.key !== 'Escape') return;
-        if (this.settingsOpen) { this.closeSettings(); return; }
-        if (this.buildMenuOpen) { this.closeBuildMenu(); return; }
-        if (this.placing) { this.cancelPlacing(); return; }
-        if (this.invOpen) { this.closeInventory(); return; }
-        if (this.menuOpen) return;
-        if (this.pauseOpen) { this.closePause(); return; }
-        this.openPause();
+        handleBack();
       });
     }
     this.pauseBtn = this.add.text(0, 0, 'Пауза', { fontSize: '14px', color: '#fff', backgroundColor: '#37474f', padding: { x: 10, y: 8 } })
@@ -2131,6 +2162,7 @@ class Main extends Phaser.Scene {
     });
     mkItem('ВЫЙТИ', () => {
       this.save();
+      if (tg?.close) { tg.close(); return; }
       window.close();
       this.showToast('Прогресс сохранён. Можете закрыть вкладку.');
     });
@@ -5394,6 +5426,10 @@ class TutorialScene extends Phaser.Scene {
     this.cameras.main.setBounds(bx, by, Math.max(TUT_W, sw), Math.max(TUT_H, sh));
     this.fullText.setPosition(sw / 2, sh - (sw < 420 ? 150 : 120));
     if (this.joyPointerId === null) this.resetJoyVisual();
+    if (tg?.BackButton) {
+      if (this.menuOpen) tg.BackButton.hide?.();
+      else tg.BackButton.show?.();
+    }
     this.updateBanner(true);
   }
 
