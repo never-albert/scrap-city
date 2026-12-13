@@ -21,6 +21,11 @@ const tg = (window as unknown as {
 
 const isTgMiniApp = Boolean(tg?.initData && tg?.CloudStorage?.getItems && tg?.CloudStorage?.setItem);
 
+const envTag = document.createElement('div');
+envTag.textContent = isTgMiniApp ? 'TG' : 'BRW';
+envTag.style.cssText = 'position:fixed;left:6px;bottom:4px;z-index:99;font:10px/1 monospace;color:#fff;opacity:.32;pointer-events:none;user-select:none;text-shadow:0 1px 2px #000';
+document.body.appendChild(envTag);
+
 if (tg) {
   tg.ready?.();
   tg.expand?.();
