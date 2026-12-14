@@ -994,13 +994,22 @@ function injectUiStyles() {
   const css = document.createElement('style');
   css.id = 'scrap-ui-styles';
   css.textContent = `
-      .inv{position:fixed;inset:0;z-index:25;display:none;align-items:center;justify-content:center;background:#0009;font-family:monospace;color:#fff;user-select:none}
-      .inv-win{background:#263238;border:3px solid #90a4ae;padding:12px;max-height:95%;overflow:auto}
-      .inv-grid{display:grid;grid-template-columns:repeat(4,60px);gap:4px;margin:6px 0 12px}
-      .inv-slot{width:60px;height:60px;background:#37474f;border:2px inset #90a4ae;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;touch-action:none}
+      .inv{position:fixed;inset:0;z-index:25;display:none;align-items:center;justify-content:center;background:rgba(10,14,18,0.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);font-family:'Segoe UI',system-ui,sans-serif;color:#fff;user-select:none;padding:12px;box-sizing:border-box}
+      .inv-win{background:#1b232a;border:2px solid #2e3b48;border-radius:10px;padding:16px 18px;max-height:92vh;overflow-y:auto;box-shadow:0 16px 40px #000b;min-width:min(320px,92vw);box-sizing:border-box}
+      .inv-head{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid #2e3b48;padding-bottom:8px;margin-bottom:12px}
+      .inv-head h3{margin:0;font-size:18px;font-weight:800;letter-spacing:.5px}
+      .inv-x{background:#37474f!important;color:#fff;width:30px;height:30px;padding:0!important;border-radius:6px;font-size:15px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+      .inv-sec{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;color:#cfd8dc;margin-top:6px}
+      .inv-sec small{color:#69f0ae;font-weight:700}
+      .inv-grid{display:grid;grid-template-columns:repeat(4,72px);gap:6px;margin:6px 0 12px;justify-content:center}
+      .inv-slot{width:72px;height:72px;background:#242f38;border:2px solid #37474f;border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;touch-action:none;transition:border-color .12s,background .12s}
+      .inv-slot:hover{border-color:#546e7a;background:#2b3843}
+      .inv-slot b{font-size:12px;color:#fff}
+      .inv-slot span{color:#b0bec5;font-size:10px}
       .inv-dot{width:20px;height:20px;border-radius:50%;border:2px solid #000}
       .inv-ghost{position:fixed;z-index:26;pointer-events:none;transform:translate(-50%,-50%)}
-      .inv button{font:inherit;font-size:15px;padding:8px 16px;background:#c62828;color:#fff;border:0;cursor:pointer}
+      .inv button{font:inherit;font-weight:700;font-size:14px;padding:9px 15px;background:#c62828;color:#fff;border:0;border-radius:6px;cursor:pointer;transition:filter .12s}
+      .inv button:hover:not(:disabled){filter:brightness(1.12)}
       .inv button:disabled{opacity:.45;cursor:not-allowed}
       .build-panel{position:fixed;top:0;left:0;bottom:0;width:clamp(200px,25vw,360px);z-index:12;display:none;flex-direction:column;background:#263238f2;border-right:3px solid #90a4ae;color:#fff;font-family:sans-serif;padding:14px;box-sizing:border-box;overflow-y:auto;user-select:none}
       .build-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:18px;font-weight:bold}
@@ -1087,6 +1096,46 @@ function injectUiStyles() {
       .hammer-btn{position:fixed;top:10px;left:10px;z-index:11;display:none;align-items:center;justify-content:center;gap:6px;min-width:42px;height:42px;padding:0 12px;background:#5d4037;color:#fff;border:2px solid #8d6e63;border-radius:6px;font:bold 14px sans-serif;cursor:pointer;user-select:none;box-shadow:0 2px 8px #0006}
       .hammer-btn:hover{filter:brightness(1.12)}
       .hammer-btn.cancel{background:#c62828;border-color:#ef5350}
+      .hud-root{position:fixed;top:8px;left:8px;z-index:10;display:none;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none;font-family:'Segoe UI',system-ui,sans-serif;color:#fff;user-select:none}
+      .hud-bar{pointer-events:auto;box-sizing:border-box;display:flex;flex-wrap:wrap;gap:5px;align-items:center;background:rgba(16,22,28,0.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #2e3b48;border-radius:8px;padding:6px 8px;box-shadow:0 4px 14px #0007}
+      .hud-pill{display:inline-flex;align-items:center;gap:5px;background:#242f38;border:1px solid #37474f;border-radius:6px;padding:3px 8px;font-size:13px;font-weight:700;white-space:nowrap}
+      .hud-pill.money{color:#69f0ae;border-color:#2e7d32}
+      .hud-pill.rate{color:#80cbc4;font-size:12px}
+      .hud-pill.ev{background:#311b92;border-color:#7e57c2;color:#ede7f6;font-size:12px}
+      .hud-pill.en{background:#e65100;border-color:#ffb74d;color:#fff3e0;font-size:12px}
+      .hud-bag{display:inline-flex;align-items:center;gap:6px;background:#242f38;border:1px solid #37474f;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700}
+      .hud-bag-bar{width:46px;height:7px;background:#141a20;border-radius:4px;overflow:hidden}
+      .hud-bag-bar i{display:block;height:100%;transition:width .15s,background .15s}
+      .hud-metals{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+      .hud-m{display:inline-flex;align-items:center;gap:4px;background:#1c252c;border:1px solid #2e3b48;border-radius:5px;padding:2px 6px;font-size:11px;font-weight:700;color:#cfd8dc}
+      .hud-m i{width:8px;height:8px;border-radius:50%;display:inline-block}
+      .shop-wrap{pointer-events:auto;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+      .shop-toggle{display:inline-flex;align-items:center;gap:6px;background:rgba(27,94,32,0.92);color:#fff;border:1px solid #4caf50;border-radius:7px;padding:6px 12px;font:700 13px 'Segoe UI',system-ui,sans-serif;cursor:pointer;box-shadow:0 3px 10px #0006}
+      .shop-toggle:hover{filter:brightness(1.1)}
+      .shop-dot{width:8px;height:8px;border-radius:50%;background:#fdd835;box-shadow:0 0 6px #fdd835;display:none}
+      .shop-list{display:flex;flex-direction:column;gap:4px;width:min(280px,calc(100vw - 20px));background:rgba(16,22,28,0.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #2e3b48;border-radius:8px;padding:6px;box-shadow:0 8px 20px #0008}
+      .shop-row{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#242f38;border:1px solid #37474f;border-radius:6px;padding:6px 8px;color:#fff;font-size:12px;cursor:pointer;text-align:left;transition:background .12s,border-color .12s}
+      .shop-row.can{border-color:#42a5f5;background:#1b3554}
+      .shop-row.can:hover{background:#21436a}
+      .shop-row.off{opacity:.65;cursor:default}
+      .shop-row b{font-size:12px;display:block}
+      .shop-row small{font-size:11px;color:#90a4ae;display:block}
+      .shop-price{font-weight:800;font-size:12px;padding:3px 7px;border-radius:5px;background:#1565c0;color:#fff;flex-shrink:0}
+      .shop-row.off .shop-price{background:#37474f;color:#b0bec5}
+      .shop-row.done .shop-price{background:#2e7d32;color:#fff}
+      .lvl-bar{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:10;display:none;align-items:center;gap:8px;background:rgba(16,22,28,0.84);border:1px solid #2e3b48;border-radius:8px;padding:4px 10px;pointer-events:none;font-family:'Segoe UI',system-ui,sans-serif;color:#fff;box-shadow:0 3px 10px #0007}
+      .lvl-track{width:clamp(100px,24vw,220px);height:8px;background:#141a20;border-radius:4px;overflow:hidden}
+      .lvl-track i{display:block;height:100%;background:linear-gradient(90deg,#7b1fa2,#ab47bc);transition:width .2s}
+      .lvl-txt{font-size:12px;font-weight:700;white-space:nowrap}
+      .lvl-sp{background:#fdd835;color:#111;font-size:11px;font-weight:800;padding:1px 6px;border-radius:10px}
+      .dock{position:fixed;right:10px;bottom:10px;z-index:10;display:none;flex-direction:column;align-items:flex-end;gap:7px;font-family:'Segoe UI',system-ui,sans-serif}
+      .dock-btn{display:inline-flex;align-items:center;gap:7px;background:rgba(27,35,42,0.92);backdrop-filter:blur(4px);color:#fff;border:1px solid #455a64;border-radius:8px;padding:8px 12px;font:700 13px inherit;cursor:pointer;box-shadow:0 4px 12px #0007;position:relative}
+      .dock-btn:hover{filter:brightness(1.14)}
+      .dock-btn.bag{border-color:#8d6e63;background:rgba(78,52,46,0.92)}
+      .dock-btn.tree{border-color:#9c27b0;background:rgba(74,20,140,0.92)}
+      .dock-btn.act{border-color:#66bb6a;background:rgba(46,125,50,0.95);font-size:14px;padding:10px 14px}
+      .dock-badge{position:absolute;top:-5px;right:-5px;background:#fdd835;color:#111;font-size:10px;font-weight:900;min-width:16px;height:16px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px}
+      @media (max-width:480px){.hud-bar{padding:4px 6px;gap:4px}.hud-pill{font-size:11px;padding:2px 6px}.hud-bag{font-size:11px;padding:2px 6px}.hud-bag-bar{width:34px}.shop-list{width:min(250px,calc(100vw - 16px))}.dock{bottom:38px}.dock-btn{padding:7px 10px;font-size:12px}.lvl-bar{bottom:6px;padding:3px 8px}.lvl-txt{font-size:11px}}
       .set-row{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#242f38;border:1px solid #37474f;border-radius:6px;padding:10px 12px;flex-wrap:wrap}
       .set-row-info{display:flex;flex-direction:column;gap:2px}
       .set-row-info b{font-size:15px}
@@ -1171,7 +1220,23 @@ class Main extends Phaser.Scene {
   lifecycleListenersAttached = false;
   menuEl!: HTMLDivElement;
   pauseEl!: HTMLDivElement;
-  pauseBtn?: Phaser.GameObjects.Text;
+  hudRoot!: HTMLDivElement;
+  hudBar!: HTMLDivElement;
+  shopToggleEl!: HTMLButtonElement;
+  shopDotEl!: HTMLSpanElement;
+  shopListEl!: HTMLDivElement;
+  shopOpen = true;
+  shopDefs: { title: string; sub: () => string; price: () => string; done: () => boolean; can: () => boolean; buy: () => void }[] = [];
+  shopRows: { btn: HTMLButtonElement; sub: HTMLElement; price: HTMLElement }[] = [];
+  lvlEl!: HTMLDivElement;
+  dockEl!: HTMLDivElement;
+  dockActBtn!: HTMLButtonElement;
+  dockTreeBtn!: HTMLButtonElement;
+  dockPauseBtn!: HTMLButtonElement;
+  lastHudSnap = '';
+  lastShopSnap = '';
+  lastLvlSnap = '';
+  lastDockSnap = '';
   hero!: Phaser.GameObjects.Sprite;
   cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   wasd!: Record<string, Phaser.Input.Keyboard.Key>;
@@ -1179,9 +1244,6 @@ class Main extends Phaser.Scene {
   pilePool: Pile[] = [];
   bag = state.bag;
   hud!: Phaser.GameObjects.Text;
-  shopToggle!: Phaser.GameObjects.Text;
-  shopOpen = true;
-  btns: { t: Phaser.GameObjects.Text; label: () => string; buy: () => void; can: () => boolean; bg?: string; lastLabel?: string }[] = [];
   joyBase!: Phaser.GameObjects.Arc;
   joyKnob!: Phaser.GameObjects.Arc;
   joyPointerId: number | null = null;
@@ -1246,42 +1308,9 @@ class Main extends Phaser.Scene {
 
     this.shopOpen = this.scale.width >= 700;
 
-    // HUD
-    this.hud = this.add.text(10, 10, '', { fontSize: '15px', color: '#fff', backgroundColor: '#000a', padding: { x: 6, y: 4 } })
-      .setScrollFactor(0).setDepth(100);
-    this.shopToggle = this.add.text(10, 10, '', { fontSize: '14px', color: '#fff', backgroundColor: '#2e7d32', padding: { x: 10, y: 6 } })
-      .setScrollFactor(0).setDepth(100).setInteractive({ useHandCursor: true });
-    this.shopToggle.on('pointerdown', () => {
-      if (this.settingsOpen) return;
-      this.shopOpen = !this.shopOpen;
-      this.layoutUI();
-    });
-
-    const defs = [
-      { label: () => state.detector ? 'Металлоискатель: куплен' : `Металлоискатель — $${costs.detector()}`,
-        can: () => !state.detector && state.money >= costs.detector(),
-        buy: () => { state.money -= costs.detector(); state.detector = true; } },
-      { label: () => state.magnet ? 'Магнит: куплен' : `Магнит (притягивает) — $${costs.magnet()}`,
-        can: () => !state.magnet && state.money >= costs.magnet(),
-        buy: () => { state.money -= costs.magnet(); state.magnet = true; } },
-      { label: () => `Рюкзак +5 кг (${state.capacity}) — $${costs.backpack()}`,
-        can: () => state.money >= costs.backpack(),
-        buy: () => { state.money -= costs.backpack(); state.capacity += 5; } },
-      { label: () => `Сотрудник (${state.workers}) — $${costs.worker()}`,
-        can: () => state.money >= costs.worker(),
-        buy: () => { state.money -= costs.worker(); state.workers++; ensureCrew();
-          const w = state.crew[state.workers - 1];
-          this.showToast(`Нанят ${w.name}\nСкорость ${Math.round(w.speed * 100)}%`); } },
-      { label: () => `Детектор сотруднику (${state.workerDetectors}/${state.workers}) — $${costs.workerDet()}`,
-        can: () => state.workerDetectors < state.workers && state.money >= costs.workerDet(),
-        buy: () => { state.money -= costs.workerDet(); state.workerDetectors++; ensureCrew(); } },
-    ];
-    defs.forEach(d => {
-      const t = this.add.text(10, 120, '', { fontSize: '14px', color: '#fff', backgroundColor: '#1565c0', padding: { x: 8, y: 6 } })
-        .setScrollFactor(0).setDepth(100).setInteractive({ useHandCursor: true });
-      t.on('pointerdown', () => { if (!this.settingsOpen && d.can()) { d.buy(); this.save(); } });
-      this.btns.push({ t, ...d });
-    });
+    // Скрытый резерв для совместимости + новый HTML HUD / Магазин
+    this.hud = this.add.text(0, 0, '').setVisible(false);
+    this.buildHtmlHud();
 
     this.buildSettings();
     this.buildFullSignal();
@@ -1408,50 +1437,172 @@ class Main extends Phaser.Scene {
     this.hammerEl.title = 'Стройка (B)';
   }
 
+  buildHtmlHud() {
+    if (!this.hudRoot) {
+      this.hudRoot = document.createElement('div');
+      this.hudRoot.className = 'hud-root';
+      document.body.appendChild(this.hudRoot);
+
+      this.hudBar = this.hudRoot.appendChild(document.createElement('div'));
+      this.hudBar.className = 'hud-bar';
+
+      const shopWrap = this.hudRoot.appendChild(document.createElement('div'));
+      shopWrap.className = 'shop-wrap';
+      this.shopToggleEl = shopWrap.appendChild(document.createElement('button'));
+      this.shopToggleEl.className = 'shop-toggle';
+      this.shopDotEl = document.createElement('span');
+      this.shopDotEl.className = 'shop-dot';
+      this.shopToggleEl.onclick = () => {
+        if (this.settingsOpen) return;
+        this.shopOpen = !this.shopOpen;
+        this.layoutUI();
+      };
+      this.shopListEl = shopWrap.appendChild(document.createElement('div'));
+      this.shopListEl.className = 'shop-list';
+    }
+
+    this.shopDefs = [
+      { title: 'Металлоискатель', sub: () => 'Видит скрытое, выше шанс редкого', price: () => state.detector ? 'Куплен' : `$${costs.detector()}`, done: () => state.detector,
+        can: () => !state.detector && state.money >= costs.detector(),
+        buy: () => { state.money -= costs.detector(); state.detector = true; } },
+      { title: 'Магнит', sub: () => 'Притягивает металл рядом', price: () => state.magnet ? 'Куплен' : `$${costs.magnet()}`, done: () => state.magnet,
+        can: () => !state.magnet && state.money >= costs.magnet(),
+        buy: () => { state.money -= costs.magnet(); state.magnet = true; } },
+      { title: 'Рюкзак +5 кг', sub: () => `Вместимость: ${state.capacity} кг`, price: () => `$${costs.backpack()}`, done: () => false,
+        can: () => state.money >= costs.backpack(),
+        buy: () => { state.money -= costs.backpack(); state.capacity += 5; } },
+      { title: 'Нанять сотрудника', sub: () => `В бригаде: ${state.workers} чел.`, price: () => `$${costs.worker()}`, done: () => false,
+        can: () => state.money >= costs.worker(),
+        buy: () => { state.money -= costs.worker(); state.workers++; ensureCrew();
+          const w = state.crew[state.workers - 1];
+          this.showToast(`Нанят ${w.name}\nСкорость ${Math.round(w.speed * 100)}%`); } },
+      { title: 'Детектор сотруднику', sub: () => `Выдано: ${state.workerDetectors}/${state.workers}`, price: () => `$${costs.workerDet()}`, done: () => false,
+        can: () => state.workerDetectors < state.workers && state.money >= costs.workerDet(),
+        buy: () => { state.money -= costs.workerDet(); state.workerDetectors++; ensureCrew(); } },
+    ];
+
+    this.shopListEl.replaceChildren();
+    this.shopRows = this.shopDefs.map(d => {
+      const btn = this.shopListEl.appendChild(document.createElement('button'));
+      btn.className = 'shop-row';
+      const left = btn.appendChild(document.createElement('div'));
+      left.appendChild(document.createElement('b')).textContent = d.title;
+      const sub = left.appendChild(document.createElement('small'));
+      const price = btn.appendChild(document.createElement('span'));
+      price.className = 'shop-price';
+      btn.onclick = () => { if (!this.settingsOpen && d.can()) { d.buy(); this.save(); this.updateHtmlHud(); } };
+      return { btn, sub, price };
+    });
+
+    if (!this.lvlEl) {
+      this.lvlEl = document.createElement('div');
+      this.lvlEl.className = 'lvl-bar';
+      document.body.appendChild(this.lvlEl);
+    }
+
+    if (!this.dockEl) {
+      this.dockEl = document.createElement('div');
+      this.dockEl.className = 'dock';
+      document.body.appendChild(this.dockEl);
+
+      this.dockActBtn = this.dockEl.appendChild(document.createElement('button'));
+      this.dockActBtn.className = 'dock-btn act';
+      this.dockActBtn.onclick = () => { if (!this.settingsOpen && !this.pauseOpen) this.hintAct?.(); };
+
+      this.dockPauseBtn = this.dockEl.appendChild(document.createElement('button'));
+      this.dockPauseBtn.className = 'dock-btn';
+      this.dockPauseBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5m5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5"/></svg>Пауза`;
+      this.dockPauseBtn.onclick = () => { if (!this.settingsOpen && !this.menuOpen) this.openPause(); };
+
+      this.dockTreeBtn = this.dockEl.appendChild(document.createElement('button'));
+      this.dockTreeBtn.className = 'dock-btn tree';
+      this.dockTreeBtn.onclick = () => { if (!this.settingsOpen && !this.pauseOpen) this.openTree(); };
+
+      const bagBtn = this.dockEl.appendChild(document.createElement('button'));
+      bagBtn.className = 'dock-btn bag';
+      bagBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a2.5 2.5 0 0 1 2.5 2.5V4h-5v-.5A2.5 2.5 0 0 1 8 1m3.5 3v-.5a3.5 3.5 0 1 0-7 0V4H1v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4z"/></svg>Рюкзак (E)`;
+      bagBtn.onclick = () => { if (!this.settingsOpen && !this.pauseOpen) this.openInventory(this.nearCabinet()); };
+    }
+  }
+
+  updateHtmlHud() {
+    if (!this.hudBar) return;
+    const w = this.scale.width;
+    const narrow = w < 600;
+    const compact = w < 420;
+    const miniW = compact ? 104 : narrow ? 136 : 180;
+    this.hudBar.style.maxWidth = `${Math.max(170, w - miniW - 28)}px`;
+
+    const bw = this.bagWeight();
+    const pct = Math.min(100, Math.round((bw / Math.max(1, state.capacity)) * 100));
+    const barCol = pct >= 100 ? '#ff5252' : pct >= 75 ? '#ffca28' : '#69f0ae';
+    const ev = this.activeEvent ? `${CITY_EVENTS[this.activeEvent].hud} ${Math.ceil(this.eventMs / 1000)}с` : '';
+    const en = state.energyMs > 0 ? `⚡ ${Math.ceil(state.energyMs / 1000)}с` : '';
+    const snap = `${Math.floor(state.money)}|${workerRate().toFixed(1)}|${bw}/${state.capacity}|${KEYS.map(k => this.bag[k]).join(',')}|${ev}|${en}`;
+    if (snap !== this.lastHudSnap) {
+      this.lastHudSnap = snap;
+      this.hudBar.innerHTML =
+        `<span class="hud-pill money">$${Math.floor(state.money)}</span>` +
+        `<span class="hud-pill rate">+$${workerRate().toFixed(1)}/с</span>` +
+        `<span class="hud-bag">${bw}/${state.capacity} кг<span class="hud-bag-bar"><i style="width:${pct}%;background:${barCol}"></i></span></span>` +
+        (en ? `<span class="hud-pill en">${en}</span>` : '') +
+        (ev ? `<span class="hud-pill ev">${ev}</span>` : '') +
+        `<div class="hud-metals">${KEYS.map(k => `<span class="hud-m"><i style="background:${cssHex(METALS[k].color)}"></i>${this.bag[k]}</span>`).join('')}</div>`;
+    }
+
+    const shopSnap = `${this.shopOpen}|${Math.floor(state.money)}|${state.detector}|${state.magnet}|${state.capacity}|${state.workers}|${state.workerDetectors}`;
+    if (shopSnap !== this.lastShopSnap) {
+      this.lastShopSnap = shopSnap;
+      this.shopListEl.style.display = this.shopOpen ? 'flex' : 'none';
+      this.shopToggleEl.textContent = this.shopOpen ? 'Магазин ▲ ' : 'Магазин ▼ ';
+      this.shopToggleEl.appendChild(this.shopDotEl);
+      let anyCan = false;
+      this.shopDefs.forEach((d, i) => {
+        const r = this.shopRows[i];
+        const can = d.can(), done = d.done();
+        if (can) anyCan = true;
+        r.btn.className = `shop-row ${done ? 'done' : can ? 'can' : 'off'}`;
+        r.sub.textContent = d.sub();
+        r.price.textContent = d.price();
+      });
+      this.shopDotEl.style.display = anyCan && !this.shopOpen ? 'inline-block' : 'none';
+    }
+
+    const sp = skillPoints();
+    const dockSnap = `${this.isTouchUI()}|${sp}|${this.hintLabelActive ?? ''}`;
+    if (dockSnap !== this.lastDockSnap) {
+      this.lastDockSnap = dockSnap;
+      this.dockPauseBtn.style.display = this.isTouchUI() ? 'inline-flex' : 'none';
+      this.dockTreeBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M3.612 15.443c-.386.198-.824-.149-.746-.592l.83-4.73L.173 6.765c-.329-.314-.158-.888.283-.95l4.898-.696L7.538.792c.197-.39.73-.39.927 0l2.184 4.327 4.898.696c.441.062.612.636.282.95l-3.522 3.356.83 4.73c.078.443-.36.79-.746.592L8 13.187l-4.389 2.256z"/></svg>Навыки (G)${sp > 0 ? `<span class="dock-badge">${sp}</span>` : ''}`;
+      if (this.isTouchUI() && this.hintLabelActive) {
+        this.dockActBtn.style.display = 'inline-flex';
+        this.dockActBtn.textContent = this.hintLabelActive;
+      } else {
+        this.dockActBtn.style.display = 'none';
+      }
+    }
+  }
+
+  hintLabelActive = '';
+
   layoutUI() {
     this.touchUI = undefined;
     this.updateNight();
     if (this.place === 'flat') this.frameFlat();
     const inCity = this.place === 'city' && !this.menuOpen && !this.settingsOpen && !this.pauseOpen;
-    this.hud.setVisible(inCity);
-    this.shopToggle.setVisible(inCity);
+    const inPlay = !this.menuOpen && !this.settingsOpen && !this.pauseOpen && this.place !== 'lift' && this.place !== 'hall';
+    if (this.hudRoot) this.hudRoot.style.display = inCity ? 'flex' : 'none';
+    if (this.dockEl) this.dockEl.style.display = inPlay ? 'flex' : 'none';
+    if (this.lvlEl) this.lvlEl.style.display = inPlay ? 'flex' : 'none';
     this.updateHammerBtn();
     this.updateBenchZone();
     this.night?.setSize(this.scale.width, this.scale.height);
-    const w = this.scale.width;
-    const narrow = w < 600;
-    const compact = w < 420;
-    const miniW = compact ? 104 : narrow ? 136 : 180;
-    this.hud.setFontSize(compact ? 11 : narrow ? 13 : 15);
-    this.hud.setWordWrapWidth(Math.max(150, w - miniW - 24), true);
-    const txt = this.hudText();
-    this.lastHudText = txt;
-    this.hud.setText(txt);
-
-    const toggleY = this.hud.y + this.hud.height + 8;
-    this.shopToggle.setPosition(10, toggleY);
-    this.shopToggle.setText(this.shopOpen ? 'Магазин ▲' : 'Магазин ▼');
-
-    let by = toggleY + this.shopToggle.height + 6;
-    this.btns.forEach(b => {
-      b.t.setFontSize(compact ? 12 : narrow ? 13 : 14);
-      b.t.setPadding(narrow ? 7 : 6, narrow ? 6 : 5);
-      b.t.setWordWrapWidth(Math.max(150, w - miniW - 24), true);
-      b.lastLabel = b.label();
-      b.t.setText(b.lastLabel);
-      b.t.setPosition(10, by);
-      b.t.setVisible(this.shopOpen && inCity);
-      by += b.t.height + 5;
-    });
+    if (inCity) this.updateHtmlHud();
     if (this.joyPointerId === null) this.resetJoyVisual();
     if (tg?.BackButton) {
       if (this.menuOpen) tg.BackButton.hide?.();
       else tg.BackButton.show?.();
     }
-    const btnBottom = compact ? 32 : 10;
-    this.invBtn?.setFontSize(compact ? 12 : 14).setPosition(this.scale.width - 10, this.scale.height - btnBottom).setVisible(!this.menuOpen && !this.settingsOpen && !this.pauseOpen && this.place !== 'lift' && this.place !== 'hall');
-    this.treeBtn?.setFontSize(compact ? 12 : 14).setPosition(this.scale.width - 10, this.scale.height - btnBottom - (compact ? 42 : 46)).setVisible(this.isTouchUI() && !this.menuOpen && !this.settingsOpen && !this.pauseOpen && this.place !== 'lift' && this.place !== 'hall');
-    this.pauseBtn?.setFontSize(compact ? 12 : 14).setPosition(this.scale.width - 10, this.scale.height - btnBottom - (compact ? 84 : 92)).setVisible(this.isTouchUI() && !this.menuOpen && !this.settingsOpen && !this.pauseOpen && this.place !== 'lift' && this.place !== 'hall');
     this.redrawMinimapBg();
     this.layoutSettings();
   }
@@ -1965,18 +2116,17 @@ class Main extends Phaser.Scene {
   invOpen = false;
   invBox: number | null = null;
   invEl!: HTMLDivElement;
-  invBtn?: Phaser.GameObjects.Text;
   dragCleanup?: () => void;
 
   buildInventory() {
     injectUiStyles();
-    this.invEl = document.createElement('div');
-    this.invEl.className = 'inv';
-    document.body.appendChild(this.invEl);
+    if (!this.invEl) {
+      this.invEl = document.createElement('div');
+      this.invEl.className = 'inv';
+      this.invEl.onclick = (e) => { if (e.target === this.invEl) this.closeInventory(); };
+      document.body.appendChild(this.invEl);
+    }
 
-    this.invBtn = this.add.text(0, 0, 'Инвентарь (E)', { fontSize: '14px', color: '#fff', backgroundColor: '#6d4c41', padding: { x: 10, y: 8 } })
-      .setOrigin(1, 1).setScrollFactor(0).setDepth(112).setInteractive({ useHandCursor: true });
-    this.invBtn.on('pointerdown', () => { if (!this.settingsOpen) this.openInventory(this.nearCabinet()); });
     this.input.keyboard!.on('keydown-E', (e: KeyboardEvent) => {
       if (e.repeat || this.place === 'lift' || this.place === 'hall' || this.settingsOpen || this.buildMenuOpen) return;
       if (this.invOpen) {
@@ -2021,22 +2171,20 @@ class Main extends Phaser.Scene {
         handleBack();
       });
     }
-    this.pauseBtn = this.add.text(0, 0, 'Пауза', { fontSize: '14px', color: '#fff', backgroundColor: '#37474f', padding: { x: 10, y: 8 } })
-      .setOrigin(1, 1).setScrollFactor(0).setDepth(112).setInteractive({ useHandCursor: true });
-    this.pauseBtn.on('pointerdown', () => { if (!this.settingsOpen && !this.menuOpen) this.openPause(); });
   }
 
   // ---------- Дерево навыков ----------
   treeEl!: HTMLDivElement;
-  treeBtn?: Phaser.GameObjects.Text;
 
   buildTree() {
-    this.treeEl = document.createElement('div');
-    this.treeEl.className = 'inv';
-    document.body.appendChild(this.treeEl);
-    this.treeBtn = this.add.text(0, 0, 'Навыки (G)', { fontSize: '14px', color: '#fff', backgroundColor: '#6a1b9a', padding: { x: 10, y: 8 } })
-      .setOrigin(1, 1).setScrollFactor(0).setDepth(112).setInteractive({ useHandCursor: true });
-    this.treeBtn.on('pointerdown', () => { if (!this.settingsOpen) this.openTree(); });
+    if (!this.treeEl) {
+      this.treeEl = document.createElement('div');
+      this.treeEl.className = 'inv';
+      this.treeEl.onclick = (e) => {
+        if (e.target === this.treeEl && !LOCKED_MODALS.has(this.modal)) this.closeInventory();
+      };
+      document.body.appendChild(this.treeEl);
+    }
     this.input.keyboard!.on('keydown-G', (e: KeyboardEvent) => {
       if (e.repeat || this.place === 'lift' || this.place === 'hall' || this.settingsOpen || this.buildMenuOpen) return;
       if (this.invOpen && this.treeEl.style.display === 'flex' && LOCKED_MODALS.has(this.modal)) return;
@@ -2141,8 +2289,16 @@ class Main extends Phaser.Scene {
   }
 
   panel(title: string) {
-    this.treeEl.innerHTML = `<div class="inv-win" style="max-width:94vw;text-align:center;box-sizing:border-box"><div style="font-size:22px;margin-bottom:10px">${title}</div></div>`;
-    return this.treeEl.firstElementChild as HTMLElement;
+    this.treeEl.innerHTML = `<div class="inv-win" style="max-width:94vw;text-align:center;box-sizing:border-box"><div class="inv-head"><h3>${title}</h3></div></div>`;
+    const win = this.treeEl.firstElementChild as HTMLElement;
+    if (!LOCKED_MODALS.has(this.modal)) {
+      const head = win.firstElementChild as HTMLElement;
+      const x = head.appendChild(document.createElement('button'));
+      x.className = 'inv-x';
+      x.textContent = '✕';
+      x.onclick = () => this.closeInventory();
+    }
+    return win;
   }
 
   addOrder() {
@@ -3200,14 +3356,36 @@ class Main extends Phaser.Scene {
       }
     }
     if (this.frame % 6 === 0) this.updateHint();
-    if (this.invOpen || this.settingsOpen || this.buildMenuOpen || this.placing) this.hint.setVisible(false);
+    if (this.invOpen || this.settingsOpen || this.buildMenuOpen || this.placing) {
+      this.hint.setVisible(false);
+      this.hintLabelActive = '';
+    }
+    this.updateDockOnly();
+  }
+
+  updateDockOnly() {
+    if (!this.dockEl) return;
+    const sp = skillPoints();
+    const dockSnap = `${this.isTouchUI()}|${sp}|${this.hintLabelActive}`;
+    if (dockSnap === this.lastDockSnap) return;
+    this.lastDockSnap = dockSnap;
+    this.dockPauseBtn.style.display = this.isTouchUI() ? 'inline-flex' : 'none';
+    this.dockTreeBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M3.612 15.443c-.386.198-.824-.149-.746-.592l.83-4.73L.173 6.765c-.329-.314-.158-.888.283-.95l4.898-.696L7.538.792c.197-.39.73-.39.927 0l2.184 4.327 4.898.696c.441.062.612.636.282.95l-3.522 3.356.83 4.73c.078.443-.36.79-.746.592L8 13.187l-4.389 2.256z"/></svg>Навыки (G)${sp > 0 ? `<span class="dock-badge">${sp}</span>` : ''}`;
+    if (this.isTouchUI() && this.hintLabelActive) {
+      this.dockActBtn.style.display = 'inline-flex';
+      this.dockActBtn.textContent = this.hintLabelActive;
+    } else {
+      this.dockActBtn.style.display = 'none';
+    }
   }
 
   hintAct?: () => void;
   showHint(label: string, x: number, y: number, act: () => void) {
     this.hintAct = act;
+    const clean = label.replace('[E] ', '');
+    this.hintLabelActive = clean;
     const touch = this.isTouchUI();
-    if (touch) label = label.replace('[E] ', '');
+    if (touch) label = clean;
     if (this.hint.text !== label) this.hint.setPadding(touch ? 12 : 6, touch ? 10 : 3).setText(label);
     this.hint.setPosition(x, y).setVisible(true);
   }
@@ -3243,6 +3421,7 @@ class Main extends Phaser.Scene {
       }
     }
     this.hint.setVisible(false);
+    this.hintLabelActive = '';
   }
 
   buildMonitor() {
@@ -3316,20 +3495,16 @@ class Main extends Phaser.Scene {
   }
 
   drawLevel() {
-    this.levelBar ??= this.add.graphics().setScrollFactor(0).setDepth(100);
-    this.levelText ??= this.add.text(0, 0, '', { fontSize: '12px', color: '#fff', stroke: '#000', strokeThickness: 3 })
-      .setOrigin(0.5).setScrollFactor(0).setDepth(101);
-    const sw = this.scale.width, sh = this.scale.height;
-    const key = `${sw}x${sh}:${state.level}:${state.xp}`;
-    if (key === this.levelShown) return;
-    this.levelShown = key;
-    const compact = sw < 420;
-    const w = compact ? Math.max(120, sw - 20) : Phaser.Math.Clamp(sw - 280, 110, 320);
-    const x = (sw - w) / 2;
-    const y = compact ? sh - 24 : sh - 30;
-    this.levelBar.clear().fillStyle(0x000000, 0.65).fillRect(x, y, w, 20)
-      .fillStyle(0x6a1b9a).fillRect(x + 2, y + 2, (w - 4) * Math.min(1, state.xp / xpNeeded()), 16);
-    this.levelText.setPosition(sw / 2, y + 10).setText(`Ур. ${state.level}: ${Math.floor(state.xp)}/${xpNeeded()} кг`);
+    if (!this.lvlEl) return;
+    const sp = skillPoints();
+    const key = `${state.level}:${Math.floor(state.xp)}:${sp}`;
+    if (key === this.lastLvlSnap) return;
+    this.lastLvlSnap = key;
+    const pct = Math.min(100, (state.xp / xpNeeded()) * 100);
+    this.lvlEl.innerHTML =
+      `<span class="lvl-txt">Ур. ${state.level}: ${Math.floor(state.xp)}/${xpNeeded()} кг</span>` +
+      `<span class="lvl-track"><i style="width:${pct}%"></i></span>` +
+      (sp > 0 ? `<span class="lvl-sp">+${sp}</span>` : '');
   }
 
   nearCabinet() {
@@ -3416,18 +3591,34 @@ class Main extends Phaser.Scene {
     this.invEl.replaceChildren();
     const win = this.invEl.appendChild(document.createElement('div'));
     win.className = 'inv-win';
+    const head = win.appendChild(document.createElement('div'));
+    head.className = 'inv-head';
+    head.appendChild(document.createElement('h3')).textContent = 'Инвентарь';
+    const xBtn = head.appendChild(document.createElement('button'));
+    xBtn.className = 'inv-x';
+    xBtn.textContent = '✕';
+    xBtn.onclick = () => this.closeInventory();
+
     const bagView: StorageStock = { ...this.bag, cases: state.cases, lockpicks: state.lockpicks };
-    const slotHtml = (k: InvKey, count: number) => {
-      if (k === 'cases') {
-        return `<div class="inv-dot" style="background:#ef6c00;border-radius:3px"></div>Бокс<b>${count}</b>`;
-      }
-      if (k === 'lockpicks') {
-        return `<div class="inv-dot" style="background:#8d6e63;border-color:#fdd835"></div>Отмыч.<b>${count}</b>`;
-      }
-      return `<div class="inv-dot" style="background:${cssHex(METALS[k].color)}"></div>${METALS[k].name.slice(0, 7)}<b>${count}</b>`;
+    const bagValue = Math.round(KEYS.reduce((s, k) => s + this.bag[k] * METALS[k].price, 0));
+    const slotIcon = (k: InvKey) => {
+      if (k === 'cases') return `<svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="#ef6c00" stroke="#ffe0b2" stroke-width="1.5"/><line x1="3" y1="11" x2="21" y2="11" stroke="#ffe0b2" stroke-width="1.5"/><rect x="10" y="9" width="4" height="4" fill="#fff"/></svg>`;
+      if (k === 'lockpicks') return `<svg width="24" height="24" viewBox="0 0 24 24"><path d="M5 17L15 7l2-3 2 2-3 2-1 2-8 8z" fill="#cfd8dc" stroke="#fdd835" stroke-width="1.5"/></svg>`;
+      if (k === 'iron') return `<svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="10" rx="2" fill="#8a8f98" stroke="#cfd8dc" stroke-width="1.5"/><circle cx="9" cy="13" r="2.5" fill="#455a64"/></svg>`;
+      if (k === 'alu') return `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="5,18 3,9 12,4 21,9 19,18" fill="#cfd8dc" stroke="#fff" stroke-width="1.5"/></svg>`;
+      if (k === 'copper') return `<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="10" cy="13" r="6" fill="#d2691e" stroke="#ffcc80" stroke-width="1.5"/><circle cx="15" cy="12" r="5" fill="#e67e22" stroke="#ffcc80" stroke-width="1.5"/><circle cx="15" cy="12" r="2" fill="#263238"/></svg>`;
+      return `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="4,18 7,7 17,7 20,18" fill="#ffd700" stroke="#fff59d" stroke-width="1.5"/></svg>`;
     };
-    const grid = (title: string, stock: StorageStock, side: 'bag' | 'box') => {
-      win.appendChild(document.createElement('div')).textContent = title;
+    const itemName: Record<InvKey, string> = {
+      iron: 'Железо', alu: 'Алюминий', copper: 'Медь', rare: 'Редкий', cases: 'Бокс', lockpicks: 'Отмычка',
+    };
+    const slotHtml = (k: InvKey, count: number) =>
+      `${slotIcon(k)}<span>${itemName[k]}</span><b>${count}</b>`;
+    const grid = (title: string, extra: string, stock: StorageStock, side: 'bag' | 'box') => {
+      const sec = win.appendChild(document.createElement('div'));
+      sec.className = 'inv-sec';
+      sec.appendChild(document.createElement('span')).textContent = title;
+      if (extra) sec.appendChild(document.createElement('small')).textContent = extra;
       const g = win.appendChild(document.createElement('div'));
       g.className = 'inv-grid';
       g.dataset.side = side;
@@ -3449,17 +3640,19 @@ class Main extends Phaser.Scene {
         }
       }
     };
-    grid(`Рюкзак ${this.bagWeight()}/${state.capacity} кг`, bagView, 'bag');
+    grid(`Рюкзак: ${this.bagWeight()}/${state.capacity} кг`, bagValue > 0 ? `~$${bagValue}` : '', bagView, 'bag');
     const activeBox = this.invBox !== null ? this.storageStock(this.invBox) : null;
     if (this.invBox !== null && activeBox) {
       const cap = this.storageCap(this.invBox);
-      grid(`${this.storageName(this.invBox)}: ${storageWeight(activeBox)}/${cap} кг`, activeBox, 'box');
+      grid(`${this.storageName(this.invBox)}: ${storageWeight(activeBox)}/${cap} кг`, '', activeBox, 'box');
       const hint = win.appendChild(document.createElement('p'));
-      hint.style.cssText = 'font-size:12px;color:#cfd8dc;margin:6px 0';
-      hint.textContent = `Тяни — вся стопка, клик — 1 шт. В хранилище: бокс ${CASE_WEIGHT} кг, отмычка ${LOCKPICK_WEIGHT} кг`;
+      hint.style.cssText = 'font-size:12px;color:#90a4ae;margin:4px 0 8px;text-align:center';
+      hint.textContent = `Тяни — вся стопка, клик — 1 шт. (бокс ${CASE_WEIGHT} кг, отмычка ${LOCKPICK_WEIGHT} кг)`;
     }
+    const actions = win.appendChild(document.createElement('div'));
+    actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:4px';
     if (state.cases > 0) {
-      this.btn(win, `Открыть бокс (${state.cases})`, () => this.openCase(), '#ef6c00');
+      this.btn(actions, `Открыть бокс (${state.cases})`, () => this.openCase(), '#ef6c00');
     }
     if (this.invBox !== null && activeBox) {
       const cap = this.storageCap(this.invBox);
@@ -3472,12 +3665,14 @@ class Main extends Phaser.Scene {
         KEYS.forEach(k => { const n = Math.max(0, Math.min(from[k], free)); from[k] -= n; to[k] += n; free -= n; });
         this.save(); this.renderInventory();
       };
-      this.btn(win, 'Сложить лом', () => all(true)).disabled = !inBag || cap - inBoxW < 1;
-      this.btn(win, 'Забрать лом', () => all(false)).disabled = !inBoxMetals || inBag >= state.capacity;
-      win.appendChild(document.createElement('br'));
+      this.btn(actions, 'Сложить всё', () => all(true), '#1565c0').disabled = !inBag || cap - inBoxW < 1;
+      this.btn(actions, 'Забрать всё', () => all(false), '#2e7d32').disabled = !inBoxMetals || inBag >= state.capacity;
     }
-    if (state.heavy.length) win.append(`Тяжёлое (${state.heavy.length}/${MAX_HEAVY}): ${state.heavy.map(h => HEAVY[h].name).join(', ')}`, document.createElement('br'));
-    this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
+    if (state.heavy.length) {
+      const hv = win.appendChild(document.createElement('div'));
+      hv.style.cssText = 'margin-top:8px;font-size:12px;color:#ffe082;text-align:center';
+      hv.textContent = `Тяжёлое (${state.heavy.length}/${MAX_HEAVY}): ${state.heavy.map(h => HEAVY[h].name).join(', ')}`;
+    }
   }
 
   dragStack(e: PointerEvent, slot: HTMLElement, side: 'bag' | 'box', key: InvKey, count: number) {
@@ -4843,28 +5038,9 @@ class Main extends Phaser.Scene {
       state.money += whole; this.incomeAcc -= whole;
     }
 
-    // обновление UI без троттлинга (при изменении текста)
-    if (this.place === 'city') {
-      if (!this.caseSpinning && this.hudChanged()) {
-        const nextHud = this.hudText();
-        const hudHeight = this.hud.height;
-        this.lastHudText = nextHud;
-        this.hud.setText(nextHud);
-        if (this.hud.height !== hudHeight) this.layoutUI();
-      }
-      if (this.shopOpen) {
-        this.btns.forEach(b => {
-          const lbl = b.label();
-          if (lbl !== b.lastLabel) {
-            b.lastLabel = lbl;
-            const before = b.t.height;
-            b.t.setText(lbl);
-            if (b.t.height !== before) this.layoutUI();
-          }
-          const bg = b.can() ? '#1565c0' : '#37474f';
-          if (bg !== b.bg) { b.bg = bg; b.t.setBackgroundColor(bg); }
-        });
-      }
+    // обновление HTML HUD
+    if (this.place === 'city' && !this.menuOpen && !this.settingsOpen && !this.pauseOpen) {
+      if (!this.caseSpinning) this.updateHtmlHud();
       this.drawMinimapDynamic();
     }
     if (!this.caseSpinning) this.updateFullSignal();
