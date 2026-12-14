@@ -1979,6 +1979,8 @@ class Main extends Phaser.Scene {
     this.ringNext = 0;
     this.pendingHudPops.clear();
     this.snowLayer = undefined;
+    this.snowRoofs = undefined;
+    this.buildingRects = [];
     this.miniImg = undefined;
     this.place = 'city';
     this.skipStartMenu = Boolean(data?.fromTutorial);
@@ -5388,8 +5390,54 @@ class Main extends Phaser.Scene {
 
   // ---------- Снег (запечён в CanvasTexture + лёгкий снегопад) ----------
   snowLayer?: Phaser.GameObjects.Image;
+  snowRoofs?: Phaser.GameObjects.Container;
+  buildingRects: { x: number; y: number; w: number; h: number; roofH: number }[] = [];
   snowEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   snowZone = new Phaser.Geom.Rectangle(0, -10, 800, 1);
+
+  buildSnowRoofs() {
+    if (this.snowRoofs) return;
+    const makeCap = (key: string, w: number, h: number) => {
+      if (this.textures.exists(key)) return;
+      const sc = 2;
+      const c = document.createElement('canvas');
+      c.width = w * sc; c.height = h * sc;
+      const g = c.getContext('2d')!;
+      g.imageSmoothingEnabled = false;
+      const px = (x: number, y: number, rw: number, rh: number, col: string) => {
+        g.fillStyle = col;
+        g.fillRect(x * sc, y * sc, rw * sc, rh * sc);
+      };
+      // Тёмный контур сверху и по бокам
+      px(0, 0, w, 1, '#18202c');
+      // Основная снежная шапка крыши
+      px(1, 1, w - 2, h - 3, '#e9f2fc');
+      px(2, 1, w - 4, 2, '#f7fbff');
+      // Мягкая голубоватая тень в нижней части сугроба
+      px(1, h - 4, w - 2, 2, '#b9cde6');
+      px(1, h - 2, w - 2, 1, '#8ea7c9');
+      // Пиксельные «фестоны» нависающего снега по нижнему краю
+      for (let x = 2; x < w - 4; x += 7) {
+        const drop = (x % 14 === 2) ? 2 : 1;
+        px(x, h - 2, 4, drop, '#dbe7f7');
+        px(x, h - 2 + drop, 4, 1, '#8ea7c9');
+      }
+      this.textures.addCanvas(key, c)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    };
+    makeCap('snow-cap-depot', 78, 12);
+    makeCap('snow-cap-kiosk', 34, 7);
+    makeCap('snow-cap-park', 36, 7);
+    makeCap('snow-cap-garage', 42, 9);
+
+    const items: Phaser.GameObjects.Image[] = [];
+    items.push(this.add.image(DEPOT.x, DEPOT.y - 38, 'snow-cap-depot').setOrigin(0.5, 0.5));
+    items.push(this.add.image(KIOSK.x, KIOSK.y - 19, 'snow-cap-kiosk').setOrigin(0.5, 0.5));
+    items.push(this.add.image(PARK_KIOSK.x, PARK_KIOSK.y - 18, 'snow-cap-park').setOrigin(0.5, 0.5));
+    GARAGES.forEach(gr => {
+      items.push(this.add.image(gr.x, gr.y - 23, 'snow-cap-garage').setOrigin(0.5, 0.5));
+    });
+    this.snowRoofs = this.add.container(0, 0, items).setDepth(3.6);
+  }
 
   createSnowTexture() {
     if (this.snowLayer) return;
@@ -5399,47 +5447,134 @@ class Main extends Phaser.Scene {
       const tw = Math.ceil(this.W * scale), th = Math.ceil(this.H * scale);
       const tex = this.textures.createCanvas(key, tw, th)!;
       const ctx = tex.getContext();
+      ctx.imageSmoothingEnabled = false;
       ctx.scale(scale, scale);
 
+      const snap = (v: number) => Math.round(v / 2) * 2;
       const rw = ROAD;
-      ctx.fillStyle = 'rgba(234, 241, 248, 0.14)';
-      VX.forEach(v => ctx.fillRect(v - rw / 2, 0, rw, CITY_AREA_H + rw / 2));
-      HY.forEach(v => ctx.fillRect(0, v - rw / 2, this.W, rw));
+      const rng = new Phaser.Math.RandomDataGenerator(['snow-v2']);
 
-      ctx.fillStyle = '#eaf1f8';
-      COLS.forEach(([x0, x1]) => ROWS.forEach(([y0, y1]) => ctx.fillRect(x0, y0, x1 - x0, y1 - y0)));
-      ctx.fillStyle = 'rgba(234, 241, 248, 0.6)';
+      // 1. Заснеженные тротуары и дворы кварталов (дороги остаются тёмным контрастным асфальтом, как на референсе)
+      COLS.forEach(([x0, x1]) => ROWS.forEach(([y0, y1]) => {
+        const bw = x1 - x0, bh = y1 - y0;
+        ctx.fillStyle = '#d8e4f5';
+        ctx.fillRect(x0, y0, bw, bh);
+        // Более светлый внутренний снег
+        ctx.fillStyle = '#e8f0fc';
+        ctx.fillRect(x0 + 6, y0 + 6, Math.max(0, bw - 12), Math.max(0, bh - 12));
+        // Голубовато-серый бордюр по периметру квартала
+        ctx.fillStyle = '#8fa4c2';
+        ctx.fillRect(x0, y0, bw, 4);
+        ctx.fillRect(x0, y1 - 4, bw, 4);
+        ctx.fillRect(x0, y0, 4, bh);
+        ctx.fillRect(x1 - 4, y0, 4, bh);
+      }));
+
+      // 2. Пиксельные сугробы вдоль краёв дорог (заходят на 4-8px на асфальт)
+      VX.forEach(v => {
+        for (let y = 0; y < CITY_AREA_H; y += 22) {
+          if (HY.some(h => Math.abs(y - h) < rw * 0.72)) continue;
+          const wL = 4 + Math.floor(rng.frac() * 6);
+          const wR = 4 + Math.floor(rng.frac() * 6);
+          ctx.fillStyle = '#dce7f7';
+          ctx.fillRect(v - rw / 2, y, wL, 14);
+          ctx.fillRect(v + rw / 2 - wR, y + 6, wR, 14);
+          ctx.fillStyle = '#9bb2d4';
+          ctx.fillRect(v - rw / 2 + wL - 2, y, 2, 14);
+          ctx.fillRect(v + rw / 2 - wR, y + 6, 2, 14);
+        }
+      });
+      HY.forEach(h => {
+        for (let x = 0; x < this.W; x += 22) {
+          if (VX.some(v => Math.abs(x - v) < rw * 0.72)) continue;
+          const hT = 4 + Math.floor(rng.frac() * 6);
+          const hB = 4 + Math.floor(rng.frac() * 6);
+          ctx.fillStyle = '#dce7f7';
+          ctx.fillRect(x, h - rw / 2, 14, hT);
+          ctx.fillRect(x + 6, h + rw / 2 - hB, 14, hB);
+          ctx.fillStyle = '#9bb2d4';
+          ctx.fillRect(x, h - rw / 2 + hT - 2, 14, 2);
+        }
+      });
+
+      // 3. Южная зона: парк, лес и двор завода
+      const pr = PARK_RECT, fr = FACTORY_RECT;
+      // Лес и фон юга
+      ctx.fillStyle = '#cfe0f4';
       ctx.fillRect(0, CITY_AREA_H + rw / 2, this.W, this.H - (CITY_AREA_H + rw / 2));
+      // Парк: чистый зимний снег с лёгким оттенком дорожек
+      ctx.fillStyle = '#dce8f7';
+      ctx.fillRect(pr.x, pr.y, pr.w, pr.h);
+      ctx.fillStyle = '#c4d5ec';
+      ctx.fillRect(1375, pr.y, 50, pr.h);
+      ctx.fillRect(1775, pr.y, 50, pr.h);
+      ctx.fillRect(pr.x + 80, pr.y + 90, pr.w - 160, 44);
+      ctx.fillRect(pr.x + 80, pr.y + pr.h - 134, pr.w - 160, 44);
+      ctx.fillRect(pr.x + 80, pr.y + 90, 44, pr.h - 180);
+      ctx.fillRect(pr.x + pr.w - 124, pr.y + 90, 44, pr.h - 180);
+      ctx.fillRect(pr.x + 80, pr.y + pr.h / 2 - 22, pr.w - 160, 44);
+      // Двор завода холодильников — умеренный зимний снег, дорога и жёлтая разметка остаются читаемыми
+      ctx.fillStyle = 'rgba(218, 230, 245, 0.55)';
+      ctx.fillRect(fr.x, fr.y, fr.w, fr.h);
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = '#000';
+      ctx.fillRect(564, fr.y, 72, fr.h - 140);
+      ctx.fillRect(fr.x + 120, fr.y + 424, fr.w - 240, 52);
+      ctx.globalCompositeOperation = 'source-over';
 
-      const rng = new Phaser.Math.RandomDataGenerator(['snow']);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-      for (let i = 0; i < 450; i++) {
-        const sx = rng.frac() * this.W, sy = rng.frac() * this.H;
-        if (sy > CITY_AREA_H + rw / 2 || (COLS.some(([x0, x1]) => sx >= x0 && sx <= x1) && ROWS.some(([y0, y1]) => sy >= y0 && sy <= y1))) {
-          ctx.beginPath();
-          ctx.ellipse(sx, sy, 10 + rng.frac() * 25, 4 + rng.frac() * 9, 0, 0, Math.PI * 2);
-          ctx.fill();
+      // 4. Пиксельные складки и сугробы на снегу (ступенчатые прямоугольники вместо мутных овалов)
+      for (let i = 0; i < 420; i++) {
+        const sx = snap(rng.frac() * this.W), sy = snap(rng.frac() * this.H);
+        const inBlock = COLS.some(([x0, x1]) => sx >= x0 + 8 && sx <= x1 - 36) && ROWS.some(([y0, y1]) => sy >= y0 + 8 && sy <= y1 - 16);
+        const inSouth = sy > CITY_AREA_H + rw / 2 + 12;
+        if (inBlock || inSouth) {
+          const dw = snap(14 + rng.frac() * 28);
+          const dh = snap(4 + rng.frac() * 6);
+          ctx.fillStyle = '#f5f9ff';
+          ctx.fillRect(sx, sy, dw, dh);
+          ctx.fillStyle = '#b9cde6';
+          ctx.fillRect(sx + 2, sy + dh, dw - 2, 2);
         }
       }
 
-      this.solids.filter(s => s.x < this.W && s.y < CITY_AREA_H && s.width >= 48 && s.height >= 48).forEach(s => {
-        const facadeH = Math.min(s.height - 20, Math.max(28, Math.round(s.height * 0.36)));
-        const roofH = Math.max(12, s.height - facadeH);
-        // Снег только на крыше, фасад и светящиеся окна остаются открытыми (как на референсе)
-        ctx.fillStyle = 'rgba(244, 249, 255, 0.94)';
-        ctx.fillRect(s.x + 2, s.y + 2, s.width - 4, roofH - 2);
-        // Голубоватая тень снежного козырька по краю крыши
-        ctx.fillStyle = 'rgba(186, 204, 224, 0.95)';
-        ctx.fillRect(s.x + 2, s.y + roofH - 4, s.width - 4, 4);
-      });
-
-      // пруд не заметаем: в него нельзя зайти
+      // 5. ВЫРЕЗАЕМ ВСЕ ЗДАНИЯ (город + Дом 7 + цеха завода), чтобы фасады, светящиеся окна и тени были на 100% чёткими!
       ctx.globalCompositeOperation = 'destination-out';
       ctx.fillStyle = '#000';
+      this.buildingRects.forEach(b => {
+        ctx.fillRect(b.x - 2, b.y - 2, b.w + 10, b.h + 10);
+      });
+      // Пруд тоже не заметаем
       ctx.beginPath();
-      ctx.ellipse(PARK_POND.x, PARK_POND.y, PARK_POND.rx + 12, PARK_POND.ry + 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(PARK_POND.x, PARK_POND.y, PARK_POND.rx + 10, PARK_POND.ry + 10, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
+
+      // 6. Кладём чёткую пиксельную снежную шапку ТОЛЬКО на крыши зданий (оставляя тёмный контур и фасад с окнами чистыми)
+      this.buildingRects.forEach(b => {
+        const rx = b.x + 4, ry = b.y + 4;
+        const rw2 = Math.max(8, b.w - 8);
+        const rh2 = Math.max(10, b.roofH - 6);
+        // Основной покров крыши
+        ctx.fillStyle = '#e7f0fc';
+        ctx.fillRect(rx, ry, rw2, rh2);
+        // Светлый блик сверху-слева
+        ctx.fillStyle = '#f6faff';
+        ctx.fillRect(rx + 2, ry + 2, Math.max(4, rw2 - 4), Math.min(6, rh2 - 4));
+        // Голубоватая тень снега у нижнего и правого края крыши
+        ctx.fillStyle = '#bfd2ea';
+        ctx.fillRect(rx, ry + rh2 - 6, rw2, 4);
+        ctx.fillStyle = '#8fa7c8';
+        ctx.fillRect(rx, ry + rh2 - 2, rw2, 2);
+        // Нависающие пиксельные фестоны снега по карнизу (как на референсе слева)
+        for (let sx = rx + 4; sx < rx + rw2 - 10; sx += 16) {
+          const drop = (sx % 32 === 4) ? 6 : 4;
+          ctx.fillStyle = '#dce8f8';
+          ctx.fillRect(sx, ry + rh2 - 2, 8, drop);
+          ctx.fillStyle = '#8fa7c8';
+          ctx.fillRect(sx, ry + rh2 - 2 + drop, 8, 2);
+        }
+      });
+
       tex.refresh();
     }
     this.snowLayer = this.add.image(0, 0, key).setOrigin(0, 0).setScale(1 / scale).setDepth(1);
@@ -5449,9 +5584,10 @@ class Main extends Phaser.Scene {
   buildSnow() {
     if (!this.textures.exists('flake')) {
       const gfx = this.make.graphics({ x: 0, y: 0 }, false);
-      gfx.fillStyle(0xffffff, 1).fillCircle(3, 3, 3);
-      gfx.generateTexture('flake', 6, 6);
+      gfx.fillStyle(0xffffff, 1).fillRect(0, 0, 3, 3);
+      gfx.generateTexture('flake', 3, 3);
       gfx.destroy();
+      this.textures.get('flake').setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
     this.snowZone.width = this.scale.width;
     this.snowEmitter = this.add.particles(0, 0, 'flake', {
@@ -5488,7 +5624,10 @@ class Main extends Phaser.Scene {
 
   applySnow() {
     if (state.snowCover && !this.snowLayer) this.createSnowTexture();
-    this.snowLayer?.setVisible(state.snowCover);
+    if (state.snowCover && !this.snowRoofs) this.buildSnowRoofs();
+    const coverOn = state.snowCover && this.place === 'city';
+    this.snowLayer?.setVisible(coverOn);
+    this.snowRoofs?.setVisible(coverOn);
     const fallOn = state.snowfall && this.place === 'city';
     this.snowEmitter.setVisible(fallOn);
     if (fallOn) {
@@ -5880,6 +6019,7 @@ class Main extends Phaser.Scene {
 
     const facadeH = snap(Math.min(h - 24, Math.max(32, Math.min(62, h * 0.36))));
     const roofH = h - facadeH;
+    if (addSolids) this.buildingRects.push({ x, y, w, h, roofH });
 
     // Детерминированные параметры крыши и окон (вызываем rng всегда, даже без ctx)
     const propCount = Math.min(4, 1 + Math.floor(rng.frac() * 3));
