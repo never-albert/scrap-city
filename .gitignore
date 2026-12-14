@@ -3,3 +3,5 @@ dist/
 .netlify/
 *.bak
 src/scrap_tycoon_audit.md
+docs/superpowers/
+.superpowers/
