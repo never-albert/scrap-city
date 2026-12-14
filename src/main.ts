@@ -1981,6 +1981,10 @@ class Main extends Phaser.Scene {
     this.snowLayer = undefined;
     this.snowRoofs = undefined;
     this.buildingRects = [];
+    this.treePos = [];
+    this.benchDecor = [];
+    this.convG = undefined;
+    this.convItems = [];
     this.miniImg = undefined;
     this.place = 'city';
     this.skipStartMenu = Boolean(data?.fromTutorial);
@@ -2018,6 +2022,7 @@ class Main extends Phaser.Scene {
     this.buildTree();
     this.buildMonitor();
     this.buildMinimap();
+    this.buildFactoryConveyors();
     this.buildSnow();
     this.applyAntialias();
     if (!state.achSynced) {
@@ -5392,8 +5397,189 @@ class Main extends Phaser.Scene {
   snowLayer?: Phaser.GameObjects.Image;
   snowRoofs?: Phaser.GameObjects.Container;
   buildingRects: { x: number; y: number; w: number; h: number; roofH: number }[] = [];
+  treePos: { x: number; y: number; s: number }[] = [];
+  benchDecor: { x: number; y: number }[] = [];
+  convG?: Phaser.GameObjects.Graphics;
+  convOffset = 0;
+  convItems: { img: Phaser.GameObjects.Image; line: number; t: number; speed: number }[] = [];
   snowEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   snowZone = new Phaser.Geom.Rectangle(0, -10, 800, 1);
+
+  factoryConveyorDefs() {
+    const fr = FACTORY_RECT;
+    return [
+      { x: fr.x + 276, y: fr.y + 196, w: 184, h: 36, dir: 'right' as const },
+      { x: fr.x + fr.w - 168, y: fr.y + 310, w: 36, h: 250, dir: 'down' as const },
+      { x: fr.x + 256, y: fr.y + fr.h - 156, w: 264, h: 36, dir: 'right' as const },
+    ];
+  }
+
+  buildFactoryConveyors() {
+    if (!this.textures.exists('conv-fridge')) {
+      const c = document.createElement('canvas');
+      c.width = 20; c.height = 24;
+      const g = c.getContext('2d')!;
+      g.imageSmoothingEnabled = false;
+      const px = (x: number, y: number, w: number, h: number, col: string) => {
+        g.fillStyle = col; g.fillRect(x * 2, y * 2, w * 2, h * 2);
+      };
+      px(0, 0, 10, 12, '#18202c');
+      px(1, 1, 8, 10, '#dce6f2');
+      px(1, 1, 8, 2, '#f4f8ff');
+      px(1, 5, 8, 1, '#7c8ea3');
+      px(7, 2, 1, 2, '#54667a');
+      px(7, 7, 1, 3, '#54667a');
+      px(1, 10, 8, 1, '#9eb0c4');
+      this.textures.addCanvas('conv-fridge', c)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    if (!this.textures.exists('conv-part')) {
+      const c = document.createElement('canvas');
+      c.width = 18; c.height = 18;
+      const g = c.getContext('2d')!;
+      g.imageSmoothingEnabled = false;
+      const px = (x: number, y: number, w: number, h: number, col: string) => {
+        g.fillStyle = col; g.fillRect(x * 2, y * 2, w * 2, h * 2);
+      };
+      px(0, 0, 9, 9, '#18202c');
+      px(1, 1, 7, 7, '#6b7c8f');
+      px(2, 2, 5, 2, '#9db0c4');
+      px(2, 5, 3, 2, '#d28640');
+      px(6, 5, 1, 2, '#2b3644');
+      this.textures.addCanvas('conv-part', c)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    this.convG = this.add.graphics().setDepth(2.4);
+    this.convItems = [];
+    const lines = this.factoryConveyorDefs();
+    lines.forEach((ln, idx) => {
+      const count = idx === 2 ? 4 : 3;
+      for (let i = 0; i < count; i++) {
+        const tex = i % 3 === 1 ? 'conv-part' : 'conv-fridge';
+        const img = this.add.image(ln.x, ln.y, tex).setDepth(2.6);
+        this.convItems.push({ img, line: idx, t: i / count, speed: idx === 1 ? 0.16 : 0.2 });
+      }
+    });
+    this.updateFactoryConveyors(0);
+  }
+
+  updateFactoryConveyors(dt: number) {
+    if (!this.convG) return;
+    const vis = this.place === 'city';
+    this.convG.setVisible(vis);
+    if (!vis) {
+      this.convItems.forEach(it => it.img.setVisible(false));
+      return;
+    }
+    const cam = this.cameras.main.worldView;
+    const inView = cam.bottom >= FACTORY_RECT.y - 80 && cam.left <= FACTORY_RECT.x + FACTORY_RECT.w + 80;
+    if (!inView && dt > 0) return;
+
+    this.convOffset = (this.convOffset + dt * 0.04) % 12;
+    const g = this.convG.clear();
+    const lines = this.factoryConveyorDefs();
+    lines.forEach(ln => {
+      if (ln.dir === 'right') {
+        g.fillStyle(0x232d3a, 1).fillRect(ln.x + 8, ln.y + 6, ln.w - 16, ln.h - 12);
+        g.fillStyle(0x3f4f63, 1);
+        for (let sx = ln.x + 8 + Math.floor(this.convOffset); sx < ln.x + ln.w - 10; sx += 12) {
+          g.fillRect(sx, ln.y + 8, 4, ln.h - 16);
+        }
+      } else {
+        g.fillStyle(0x232d3a, 1).fillRect(ln.x + 6, ln.y + 8, ln.w - 12, ln.h - 16);
+        g.fillStyle(0x3f4f63, 1);
+        for (let sy = ln.y + 8 + Math.floor(this.convOffset); sy < ln.y + ln.h - 10; sy += 12) {
+          g.fillRect(ln.x + 8, sy, ln.w - 16, 4);
+        }
+      }
+    });
+
+    this.convItems.forEach(it => {
+      const ln = lines[it.line];
+      it.t = (it.t + (dt / 1000) * it.speed) % 1;
+      if (ln.dir === 'right') {
+        const x = ln.x + 16 + it.t * (ln.w - 32);
+        const y = ln.y + ln.h / 2 - 2;
+        it.img.setPosition(Math.round(x), Math.round(y)).setVisible(true);
+      } else {
+        const x = ln.x + ln.w / 2;
+        const y = ln.y + 16 + it.t * (ln.h - 32);
+        it.img.setPosition(Math.round(x), Math.round(y)).setVisible(true);
+      }
+    });
+  }
+
+  drawPixelTree(ctx: CanvasRenderingContext2D, rawX: number, rawY: number, scale = 1, snowy = false) {
+    const snap = (v: number) => Math.round(v / 2) * 2;
+    const x = snap(rawX), y = snap(rawY);
+    const u = Math.max(2, Math.round(2 * scale / 2) * 2);
+    const p = (dx: number, dy: number, rw: number, rh: number, col: string) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(x + dx * u, y + dy * u, rw * u, rh * u);
+    };
+    const O = '#18202c';
+    // Падающая тень
+    p(-6, 5, 13, 3, 'rgba(12, 18, 28, 0.3)');
+    // Ствол дерева
+    p(-2, 2, 4, 5, O);
+    p(-1, 3, 2, 3, '#6b4a36');
+    p(-1, 3, 1, 3, '#8c6348');
+    // 3 яруса хвои (как на референсе)
+    // Нижний ярус
+    p(-8, -2, 16, 6, O);
+    p(-7, -1, 14, 4, '#1b3a36');
+    p(-6, -1, 12, 3, '#2b594e');
+    p(-5, -1, 8, 2, '#3d7865');
+    // Средний ярус
+    p(-7, -6, 14, 5, O);
+    p(-6, -5, 12, 4, '#1e423c');
+    p(-5, -5, 10, 3, '#2f6356');
+    p(-4, -5, 7, 2, '#45856f');
+    // Верхний ярус
+    p(-5, -10, 10, 5, O);
+    p(-4, -9, 8, 4, '#244d45');
+    p(-3, -9, 6, 3, '#377060');
+    p(-2, -9, 4, 2, '#4f947c');
+    p(-3, -11, 6, 2, O);
+    p(-2, -10, 4, 1, '#4f947c');
+
+    if (snowy) {
+      // Пышные пиксельные снежные шапки на каждом ярусе (как на референсе!)
+      // Верхушка
+      p(-4, -10, 8, 3, '#e8f1fc');
+      p(-3, -11, 6, 2, '#f7fbff');
+      p(-4, -8, 8, 1, '#a9c1df');
+      // Средний ярус
+      p(-6, -6, 12, 2, '#e8f1fc');
+      p(-5, -6, 10, 1, '#f7fbff');
+      p(-6, -4, 3, 1, '#b8cde8'); p(-1, -4, 4, 1, '#b8cde8'); p(4, -4, 2, 1, '#b8cde8');
+      // Нижний ярус
+      p(-7, -2, 14, 2, '#e5effb');
+      p(-6, -2, 12, 1, '#f5faff');
+      p(-7, 0, 4, 1, '#aec5e2'); p(-1, 0, 4, 1, '#aec5e2'); p(4, 0, 3, 1, '#aec5e2');
+    }
+  }
+
+  drawPixelBench(ctx: CanvasRenderingContext2D, rawX: number, rawY: number, snowy = false) {
+    const x = Math.round(rawX / 2) * 2, y = Math.round(rawY / 2) * 2;
+    const p = (dx: number, dy: number, rw: number, rh: number, col: string) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(x + dx * 2, y + dy * 2, rw * 2, rh * 2);
+    };
+    p(-6, 4, 14, 2, 'rgba(12, 18, 28, 0.3)');
+    // Тёмный контур и железные ножки/подлокотники
+    p(-7, -3, 14, 7, '#18202c');
+    p(-6, 3, 2, 2, '#18202c'); p(4, 3, 2, 2, '#18202c');
+    // Деревянная спинка и сиденье
+    p(-6, -2, 12, 2, '#a66f46');
+    p(-6, -2, 12, 1, '#c48a5b');
+    p(-6, 1, 12, 2, '#8a5937');
+    p(-6, 1, 12, 1, '#ad744a');
+    // Боковины
+    p(-6, -2, 1, 5, '#2b3644'); p(5, -2, 1, 5, '#2b3644');
+    if (snowy) {
+      p(-6, -3, 12, 1, '#e8f1fc');
+      p(-5, -2, 6, 1, '#c6d8ee');
+    }
+  }
 
   buildSnowRoofs() {
     if (this.snowRoofs) return;
@@ -5537,17 +5723,27 @@ class Main extends Phaser.Scene {
         }
       }
 
-      // 5. ВЫРЕЗАЕМ ВСЕ ЗДАНИЯ (город + Дом 7 + цеха завода), чтобы фасады, светящиеся окна и тени были на 100% чёткими!
+      // 5. ВЫРЕЗАЕМ ВСЕ ЗДАНИЯ, КОНВЕЙЕРЫ И ПРУД, чтобы фасады, светящиеся окна и завод были чёткими!
       ctx.globalCompositeOperation = 'destination-out';
       ctx.fillStyle = '#000';
       this.buildingRects.forEach(b => {
         ctx.fillRect(b.x - 2, b.y - 2, b.w + 10, b.h + 10);
       });
-      // Пруд тоже не заметаем
+      this.factoryConveyorDefs().forEach(ln => {
+        ctx.fillRect(ln.x - 4, ln.y - 4, ln.w + 8, ln.h + 8);
+      });
+      // Пруд тоже не заметаем (вода + берег)
       ctx.beginPath();
-      ctx.ellipse(PARK_POND.x, PARK_POND.y, PARK_POND.rx + 10, PARK_POND.ry + 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(PARK_POND.x, PARK_POND.y, PARK_POND.rx + 18, PARK_POND.ry + 18, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
+
+      // Лёгкий зимний иней и снежный берег у озера
+      ctx.strokeStyle = '#e6f0fc';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.ellipse(PARK_POND.x, PARK_POND.y, PARK_POND.rx + 16, PARK_POND.ry + 16, 0, 0, Math.PI * 2);
+      ctx.stroke();
 
       // 6. Кладём чёткую пиксельную снежную шапку ТОЛЬКО на крыши зданий (оставляя тёмный контур и фасад с окнами чистыми)
       this.buildingRects.forEach(b => {
@@ -5574,6 +5770,10 @@ class Main extends Phaser.Scene {
           ctx.fillRect(sx, ry + rh2 - 2 + drop, 8, 2);
         }
       });
+
+      // 7. Заснеженные пиксельные деревья и лавки (поверх снега, как на референсе!)
+      this.benchDecor.forEach(b => this.drawPixelBench(ctx, b.x, b.y, true));
+      this.treePos.forEach(t => this.drawPixelTree(ctx, t.x, t.y, t.s, true));
 
       tex.refresh();
     }
@@ -5913,91 +6113,220 @@ class Main extends Phaser.Scene {
       this.addCitySolid(new Phaser.Geom.Rectangle(pr.x + pr.w, pr.y, W - (pr.x + pr.w), this.H - pr.y));
       this.addCitySolid(new Phaser.Geom.Rectangle(0, pr.y + pr.h, W, this.H - (pr.y + pr.h)));
     }
-    if (ctx) { ctx.fillStyle = '#253b22'; ctx.fillRect(0, pr.y, W, this.H - pr.y); }
-    for (let i = 0; i < 120; i++) {
-      const fx = pr.x + pr.w + 30 + rng.frac() * (W - pr.x - pr.w - 30);
-      const fy = pr.y + 20 + rng.frac() * (this.H - pr.y - 40);
-      const rad = 20 + rng.frac() * 14;
-      if (ctx) {
-        ctx.fillStyle = '#1b4321'; circle(fx, fy, rad);
-        ctx.fillStyle = '#2e6331'; circle(fx - 4, fy - 4, 12);
-      }
+    if (ctx) { ctx.fillStyle = '#243a25'; ctx.fillRect(0, pr.y, W, this.H - pr.y); }
+    for (let i = 0; i < 110; i++) {
+      const fx = pr.x + pr.w + 32 + rng.frac() * (W - pr.x - pr.w - 44);
+      const fy = pr.y + 28 + rng.frac() * (this.H - pr.y - 52);
+      const ts = 0.9 + rng.frac() * 0.45;
+      if (addSolids) this.treePos.push({ x: fx, y: fy, s: ts });
+      if (ctx) this.drawPixelTree(ctx, fx, fy, ts, false);
     }
 
     // Завод холодильников
     if (ctx) {
-      ctx.fillStyle = '#546e7a'; ctx.fillRect(fr.x, fr.y, fr.w, fr.h);
-      ctx.strokeStyle = 'rgba(38,50,56,0.45)'; ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let gx = fr.x + 84; gx < fr.x + fr.w; gx += 84) {
-        ctx.moveTo(gx, fr.y); ctx.lineTo(gx, fr.y + fr.h);
-      }
-      for (let gy = fr.y + 84; gy < fr.y + fr.h; gy += 84) {
-        ctx.moveTo(fr.x, gy); ctx.lineTo(fr.x + fr.w, gy);
-      }
-      ctx.stroke();
-      // подъездная дорога от ворот x=600 внутрь двора
-      ctx.fillStyle = '#37474f';
+      ctx.fillStyle = '#4c5c6a'; ctx.fillRect(fr.x, fr.y, fr.w, fr.h);
+      // Бетонные плиты двора (пиксельные швы)
+      ctx.fillStyle = 'rgba(24, 32, 44, 0.32)';
+      for (let gx = fr.x + 84; gx < fr.x + fr.w; gx += 84) ctx.fillRect(gx, fr.y, 2, fr.h);
+      for (let gy = fr.y + 84; gy < fr.y + fr.h; gy += 84) ctx.fillRect(fr.x, gy, fr.w, 2);
+      // Подъездная дорога от ворот x=600 внутрь двора с бордюрами
+      ctx.fillStyle = '#2e3844';
       ctx.fillRect(560, fr.y, 80, fr.h - 140);
       ctx.fillRect(fr.x + 120, fr.y + 420, fr.w - 240, 60);
-      // жёлтая разметка погрузки
-      ctx.strokeStyle = '#fdd835'; ctx.lineWidth = 3;
-      ctx.strokeRect(fr.x + 280, fr.y + 540, 260, 120);
+      ctx.fillStyle = '#7c8ea3';
+      ctx.fillRect(558, fr.y, 2, fr.h - 140); ctx.fillRect(640, fr.y, 2, fr.h - 140);
+      // Жёлто-чёрная разметка зоны погрузки
+      const lx = fr.x + 280, ly = fr.y + 540, lw = 260, lh = 120;
+      ctx.fillStyle = '#364352'; ctx.fillRect(lx, ly, lw, lh);
+      for (let sx = lx; sx < lx + lw; sx += 16) {
+        ctx.fillStyle = '#fdd835'; ctx.fillRect(sx, ly, 8, 4); ctx.fillRect(sx, ly + lh - 4, 8, 4);
+        ctx.fillStyle = '#18202c'; ctx.fillRect(sx + 8, ly, 8, 4); ctx.fillRect(sx + 8, ly + lh - 4, 8, 4);
+      }
+      for (let sy = ly; sy < ly + lh; sy += 16) {
+        ctx.fillStyle = '#fdd835'; ctx.fillRect(lx, sy, 4, 8); ctx.fillRect(lx + lw - 4, sy, 4, 8);
+        ctx.fillStyle = '#18202c'; ctx.fillRect(lx, sy + 8, 4, 8); ctx.fillRect(lx + lw - 4, sy + 8, 4, 8);
+      }
+      // Штабели паллет с готовыми холодильниками у цехов
+      const pallets: [number, number][] = [[fr.x + 300, fr.y + 112], [fr.x + 300, fr.y + 148], [fr.x + fr.w - 110, fr.y + 340], [fr.x + 300, fr.y + fr.h - 230]];
+      pallets.forEach(([px0, py0]) => {
+        ctx.fillStyle = 'rgba(12,18,28,0.35)'; ctx.fillRect(px0 + 4, py0 + 4, 34, 24);
+        ctx.fillStyle = '#18202c'; ctx.fillRect(px0, py0, 34, 24);
+        ctx.fillStyle = '#8c5d3a'; ctx.fillRect(px0 + 2, py0 + 18, 30, 4);
+        ctx.fillStyle = '#dce6f2'; ctx.fillRect(px0 + 4, py0 + 2, 12, 16); ctx.fillRect(px0 + 18, py0 + 2, 12, 16);
+        ctx.fillStyle = '#7c8ea3'; ctx.fillRect(px0 + 4, py0 + 9, 12, 2); ctx.fillRect(px0 + 18, py0 + 9, 12, 2);
+      });
     }
     const facFence: [number, number][] = [[fr.x, FACTORY_GATE.x], [FACTORY_GATE.right, fr.x + fr.w]];
     facFence.forEach(([x0, x1]) => {
-      if (ctx) { ctx.fillStyle = '#37474f'; ctx.fillRect(x0, fr.y - 4, x1 - x0, 10); }
+      if (ctx) {
+        ctx.fillStyle = '#18202c'; ctx.fillRect(x0, fr.y - 6, x1 - x0, 14);
+        ctx.fillStyle = '#4e5f73'; ctx.fillRect(x0 + 2, fr.y - 4, x1 - x0 - 4, 10);
+        for (let sx = x0 + 6; sx < x1 - 6; sx += 24) {
+          ctx.fillStyle = '#7c8ea3'; ctx.fillRect(sx, fr.y - 4, 6, 10);
+          ctx.fillStyle = '#26313e'; ctx.fillRect(sx + 8, fr.y - 2, 12, 6);
+        }
+      }
       if (addSolids) this.addCitySolid(new Phaser.Geom.Rectangle(x0, fr.y - 4, x1 - x0, 10));
+    });
+    // Конвейеры завода холодильников (стальная рама, направляющие, кожухи и коллизия)
+    this.factoryConveyorDefs().forEach(ln => {
+      if (addSolids) this.addCitySolid(new Phaser.Geom.Rectangle(ln.x, ln.y, ln.w, ln.h));
+      if (!ctx) return;
+      ctx.fillStyle = 'rgba(12, 18, 28, 0.38)';
+      ctx.fillRect(ln.x + 4, ln.y + 4, ln.w, ln.h);
+      ctx.fillStyle = '#18202c';
+      ctx.fillRect(ln.x, ln.y, ln.w, ln.h);
+      ctx.fillStyle = '#5c6e82';
+      ctx.fillRect(ln.x + 2, ln.y + 2, ln.w - 4, ln.h - 4);
+      ctx.fillStyle = '#8b9eb3';
+      if (ln.dir === 'right') {
+        ctx.fillRect(ln.x + 2, ln.y + 2, ln.w - 4, 2);
+        ctx.fillRect(ln.x + 2, ln.y + ln.h - 4, ln.w - 4, 2);
+        // Жёлто-чёрные торцевые кожухи конвейера
+        ctx.fillStyle = '#25313e';
+        ctx.fillRect(ln.x + 2, ln.y + 2, 10, ln.h - 4);
+        ctx.fillRect(ln.x + ln.w - 12, ln.y + 2, 10, ln.h - 4);
+        ctx.fillStyle = '#fdd835';
+        ctx.fillRect(ln.x + 4, ln.y + 4, 4, ln.h - 8);
+        ctx.fillRect(ln.x + ln.w - 8, ln.y + 4, 4, ln.h - 8);
+      } else {
+        ctx.fillRect(ln.x + 2, ln.y + 2, 2, ln.h - 4);
+        ctx.fillRect(ln.x + ln.w - 4, ln.y + 2, 2, ln.h - 4);
+        ctx.fillStyle = '#25313e';
+        ctx.fillRect(ln.x + 2, ln.y + 2, ln.w - 4, 10);
+        ctx.fillRect(ln.x + 2, ln.y + ln.h - 12, ln.w - 4, 10);
+        ctx.fillStyle = '#fdd835';
+        ctx.fillRect(ln.x + 4, ln.y + 4, ln.w - 8, 4);
+        ctx.fillRect(ln.x + 4, ln.y + ln.h - 8, ln.w - 8, 4);
+      }
     });
     // цеха завода
     this.drawBuildingCanvas(ctx, addSolids, fr.x + 36, fr.y + 90, 240, 260, 0x4b5c6b, rng, 'factory');
     this.drawBuildingCanvas(ctx, addSolids, fr.x + fr.w - 250, fr.y + 90, 210, 220, 0x586b7c, rng, 'factory');
     this.drawBuildingCanvas(ctx, addSolids, fr.x + 36, fr.y + fr.h - 260, 220, 210, 0x506273, rng, 'factory');
 
+    // ---------- БОЛЬШОЙ ПАРК: ГАЗОН, МОЩЁНЫЕ ДОРОЖКИ, ОЗЕРО, ЛАВКИ И ДЕРЕВЬЯ ----------
     if (ctx) {
-      ctx.fillStyle = '#4f8a3f'; ctx.fillRect(pr.x, pr.y, pr.w, pr.h);
-      ctx.strokeStyle = 'rgba(62,114,48,0.35)'; ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let i = 1; i < 10; i++) {
-        ctx.moveTo(pr.x + (pr.w / 10) * i, pr.y); ctx.lineTo(pr.x + (pr.w / 10) * i, pr.y + pr.h);
-        ctx.moveTo(pr.x, pr.y + (pr.h / 10) * i); ctx.lineTo(pr.x + pr.w, pr.y + (pr.h / 10) * i);
+      ctx.fillStyle = '#3a6e39'; ctx.fillRect(pr.x, pr.y, pr.w, pr.h);
+      // Пиксельная текстура травы
+      for (let i = 0; i < 340; i++) {
+        const gx = Math.round((pr.x + 12 + rng.frac() * (pr.w - 24)) / 2) * 2;
+        const gy = Math.round((pr.y + 12 + rng.frac() * (pr.h - 24)) / 2) * 2;
+        ctx.fillStyle = i % 2 === 0 ? '#498245' : '#2f5c2e';
+        ctx.fillRect(gx, gy, 4, 2);
+        ctx.fillRect(gx + 2, gy - 2, 2, 2);
       }
-      ctx.stroke();
 
-      ctx.fillStyle = '#cdb37a';
-      ctx.fillRect(1375, pr.y, 50, pr.h);
-      ctx.fillRect(1775, pr.y, 50, pr.h);
-      ctx.fillRect(pr.x + 80, pr.y + 90, pr.w - 160, 44);
-      ctx.fillRect(pr.x + 80, pr.y + pr.h - 134, pr.w - 160, 44);
-      ctx.fillRect(pr.x + 80, pr.y + 90, 44, pr.h - 180);
-      ctx.fillRect(pr.x + pr.w - 124, pr.y + 90, 44, pr.h - 180);
-      ctx.fillRect(pr.x + 80, pr.y + pr.h / 2 - 22, pr.w - 160, 44);
+      // Мощёные дорожки парка с каменным бордюром
+      const drawPath = (px0: number, py0: number, pw: number, ph: number) => {
+        ctx.fillStyle = '#6f6450'; ctx.fillRect(px0 - 2, py0 - 2, pw + 4, ph + 4);
+        ctx.fillStyle = '#b9a684'; ctx.fillRect(px0, py0, pw, ph);
+        ctx.fillStyle = '#a39171';
+        for (let sx = px0 + 12; sx < px0 + pw; sx += 16) ctx.fillRect(sx, py0, 2, ph);
+        for (let sy = py0 + 12; sy < py0 + ph; sy += 16) ctx.fillRect(px0, sy, pw, 2);
+      };
+      drawPath(1375, pr.y, 50, pr.h);
+      drawPath(1775, pr.y, 50, pr.h);
+      drawPath(pr.x + 80, pr.y + 90, pr.w - 160, 44);
+      drawPath(pr.x + 80, pr.y + pr.h - 134, pr.w - 160, 44);
+      drawPath(pr.x + 80, pr.y + 90, 44, pr.h - 180);
+      drawPath(pr.x + pr.w - 124, pr.y + 90, 44, pr.h - 180);
+      drawPath(pr.x + 80, pr.y + pr.h / 2 - 22, pr.w - 160, 44);
 
-      ctx.fillStyle = '#b0bec5'; ellipse(PARK_POND.x, PARK_POND.y, PARK_POND.rx + 12, PARK_POND.ry + 12);
-      ctx.fillStyle = '#29b6f6'; ellipse(PARK_POND.x, PARK_POND.y, PARK_POND.rx, PARK_POND.ry);
-      ctx.fillStyle = 'rgba(129,212,250,0.5)'; ellipse(PARK_POND.x - 24, PARK_POND.y - 16, PARK_POND.rx * 0.5, PARK_POND.ry * 0.35);
+      // Озеро (многослойный пиксель-арт: каменистый берег, камыш, глубина, блики, кувшинки и деревянный пирс)
+      const pxL = PARK_POND.x, pyL = PARK_POND.y, rxL = PARK_POND.rx, ryL = PARK_POND.ry;
+      ctx.fillStyle = '#18202c'; ellipse(pxL, pyL, rxL + 16, ryL + 16);
+      ctx.fillStyle = '#6e7f94'; ellipse(pxL, pyL, rxL + 13, ryL + 13);
+      ctx.fillStyle = '#97a9bf'; ellipse(pxL - 2, pyL - 2, rxL + 10, ryL + 10);
+      ctx.fillStyle = '#4fc3f7'; ellipse(pxL, pyL, rxL, ryL);
+      ctx.fillStyle = '#1e88c8'; ellipse(pxL, pyL + 2, rxL - 10, ryL - 8);
+      ctx.fillStyle = '#145e94'; ellipse(pxL + 4, pyL + 5, rxL * 0.62, ryL * 0.56);
+      // Пиксельные блики и рябь воды
+      const ripples: [number, number, number][] = [
+        [-48, -22, 26], [-18, -30, 18], [22, -16, 22], [-34, 14, 20], [10, 22, 28], [-6, 0, 16], [44, 6, 14],
+      ];
+      ripples.forEach(([dx, dy, len]) => {
+        ctx.fillStyle = '#81d4fa'; ctx.fillRect(pxL + dx, pyL + dy, len, 2);
+        ctx.fillStyle = '#e1f5fe'; ctx.fillRect(pxL + dx + 4, pyL + dy - 2, Math.max(4, Math.floor(len / 3)), 2);
+      });
+      // Кувшинки
+      [[-54, 6], [-42, 16], [48, -14], [58, -4]].forEach(([dx, dy]) => {
+        ctx.fillStyle = '#18202c'; ctx.fillRect(pxL + dx - 1, pyL + dy - 1, 10, 8);
+        ctx.fillStyle = '#2e7d32'; ctx.fillRect(pxL + dx, pyL + dy, 8, 6);
+        ctx.fillStyle = '#66bb6a'; ctx.fillRect(pxL + dx + 1, pyL + dy + 1, 5, 3);
+      });
+      // Камыш и камни по берегу
+      for (let a = 0; a < 14; a++) {
+        const ang = (a / 14) * Math.PI * 2;
+        if (Math.abs(ang + Math.PI / 2) < 0.35) continue; // место для пирса сверху
+        const sx = Math.round((pxL + Math.cos(ang) * (rxL + 10)) / 2) * 2;
+        const sy = Math.round((pyL + Math.sin(ang) * (ryL + 10)) / 2) * 2;
+        if (a % 2 === 0) {
+          ctx.fillStyle = '#18202c'; ctx.fillRect(sx - 4, sy - 4, 10, 8);
+          ctx.fillStyle = '#8495a8'; ctx.fillRect(sx - 2, sy - 2, 6, 4);
+        } else {
+          ctx.fillStyle = '#1d4d2c'; ctx.fillRect(sx, sy - 8, 2, 10); ctx.fillRect(sx + 4, sy - 6, 2, 8);
+          ctx.fillStyle = '#4c9152'; ctx.fillRect(sx + 2, sy - 10, 2, 10);
+        }
+      }
+      // Небольшой деревянный пирс на северном берегу озера
+      const dockX = pxL - 18, dockY = pyL - ryL - 12;
+      ctx.fillStyle = 'rgba(12,18,28,0.35)'; ctx.fillRect(dockX + 2, dockY + 2, 36, 26);
+      ctx.fillStyle = '#18202c'; ctx.fillRect(dockX, dockY, 36, 24);
+      for (let sy = dockY + 2; sy < dockY + 22; sy += 4) {
+        ctx.fillStyle = '#9e6b43'; ctx.fillRect(dockX + 2, sy, 32, 3);
+        ctx.fillStyle = '#bf8759'; ctx.fillRect(dockX + 2, sy, 32, 1);
+      }
+      ctx.fillStyle = '#5c3c24';
+      ctx.fillRect(dockX + 2, dockY + 2, 4, 4); ctx.fillRect(dockX + 30, dockY + 2, 4, 4);
+      ctx.fillRect(dockX + 2, dockY + 18, 4, 4); ctx.fillRect(dockX + 30, dockY + 18, 4, 4);
     }
 
+    // Кованый каменный забор парка (как на референсе)
     const fenceSegs: [number, number][] = [[pr.x, 1340], [1460, 1740], [1860, pr.x + pr.w]];
     fenceSegs.forEach(([x0, x1]) => {
-      if (ctx) { ctx.fillStyle = '#4e342e'; ctx.fillRect(x0, pr.y - 4, x1 - x0, 10); }
+      if (ctx) {
+        ctx.fillStyle = '#18202c'; ctx.fillRect(x0, pr.y - 6, x1 - x0, 14);
+        ctx.fillStyle = '#2d3a4a'; ctx.fillRect(x0 + 2, pr.y - 4, x1 - x0 - 4, 10);
+        for (let sx = x0 + 4; sx < x1 - 4; sx += 8) {
+          ctx.fillStyle = '#5c6e82'; ctx.fillRect(sx, pr.y - 4, 2, 10);
+        }
+        for (let sx = x0; sx < x1 - 6; sx += 48) {
+          ctx.fillStyle = '#18202c'; ctx.fillRect(sx, pr.y - 8, 12, 18);
+          ctx.fillStyle = '#7c8ea3'; ctx.fillRect(sx + 2, pr.y - 6, 8, 14);
+          ctx.fillStyle = '#aebfd4'; ctx.fillRect(sx + 2, pr.y - 6, 8, 3);
+        }
+      }
       if (addSolids) this.addCitySolid(new Phaser.Geom.Rectangle(x0, pr.y - 4, x1 - x0, 10));
     });
 
+    // Парковые лавки (как на референсе справа внизу)
+    const parkBenches: [number, number][] = [
+      [1352, pr.y + 180], [1448, pr.y + 180],
+      [1752, pr.y + 180], [1848, pr.y + 180],
+      [PARK_POND.x - 110, PARK_POND.y - 96], [PARK_POND.x + 110, PARK_POND.y - 96],
+      [PARK_POND.x - 110, PARK_POND.y + 98], [PARK_POND.x + 110, PARK_POND.y + 98],
+      [1352, pr.y + pr.h - 175], [1848, pr.y + pr.h - 175],
+    ];
+    parkBenches.forEach(([bx, by]) => {
+      if (addSolids) this.benchDecor.push({ x: bx, y: by });
+      if (ctx) this.drawPixelBench(ctx, bx, by, false);
+    });
+
+    // Деревья в парке (многослойный пиксель-арт по референсу)
     for (let i = 0; i < 65; i++) {
-      const tx = pr.x + 30 + rng.frac() * (pr.w - 60);
-      const ty = pr.y + 40 + rng.frac() * (pr.h - 80);
-      if (Math.abs(tx - 1400) < 48 || Math.abs(tx - 1800) < 48) continue;
-      if (Math.abs(ty - (pr.y + 112)) < 46 || Math.abs(ty - (pr.y + pr.h - 112)) < 46 || Math.abs(ty - (pr.y + pr.h / 2)) < 46) continue;
-      if (Math.abs(tx - (pr.x + 102)) < 46 || Math.abs(tx - (pr.x + pr.w - 102)) < 46) continue;
-      if (Phaser.Math.Distance.Between(tx, ty, PARK_POND.x, PARK_POND.y) < PARK_POND.rx + 36) continue;
-      if (Phaser.Math.Distance.Between(tx, ty, PARK_KIOSK.x, PARK_KIOSK.y) < 70) continue;
-      if (PARK_BINS.some(b => Phaser.Math.Distance.Between(tx, ty, b.x, b.y) < 42)) continue;
-      if (ctx) {
-        ctx.fillStyle = 'rgba(0,0,0,0.25)'; circle(tx + 4, ty + 4, 16);
-        ctx.fillStyle = '#2e7d32'; circle(tx, ty, 16);
-        ctx.fillStyle = '#43a047'; circle(tx - 4, ty - 4, 9);
-      }
+      const tx = pr.x + 34 + rng.frac() * (pr.w - 68);
+      const ty = pr.y + 44 + rng.frac() * (pr.h - 88);
+      if (Math.abs(tx - 1400) < 52 || Math.abs(tx - 1800) < 52) continue;
+      if (Math.abs(ty - (pr.y + 112)) < 50 || Math.abs(ty - (pr.y + pr.h - 112)) < 50 || Math.abs(ty - (pr.y + pr.h / 2)) < 50) continue;
+      if (Math.abs(tx - (pr.x + 102)) < 50 || Math.abs(tx - (pr.x + pr.w - 102)) < 50) continue;
+      if (Phaser.Math.Distance.Between(tx, ty, PARK_POND.x, PARK_POND.y) < PARK_POND.rx + 42) continue;
+      if (Phaser.Math.Distance.Between(tx, ty, PARK_KIOSK.x, PARK_KIOSK.y) < 74) continue;
+      if (PARK_BINS.some(b => Phaser.Math.Distance.Between(tx, ty, b.x, b.y) < 46)) continue;
+      if (parkBenches.some(([bx, by]) => Phaser.Math.Distance.Between(tx, ty, bx, by) < 44)) continue;
+      const ts = 0.85 + rng.frac() * 0.35;
+      if (addSolids) this.treePos.push({ x: tx, y: ty, s: ts });
+      if (ctx) this.drawPixelTree(ctx, tx, ty, ts, false);
     }
   }
 
@@ -6426,6 +6755,7 @@ class Main extends Phaser.Scene {
     this.drawLevel();
     this.flushHudPops();
     this.updateFeel(safeDt);
+    if (!this.menuOpen && !this.pauseOpen && !this.settingsOpen) this.updateFactoryConveyors(safeDt);
     if (this.frame % 12 === 0) {
       const nightness = this.nightAmount();
       const mood: AudioMood = this.menuOpen ? 'menu'
