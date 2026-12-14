@@ -1393,6 +1393,13 @@ class Main extends Phaser.Scene {
     this.input.on('pointerupoutside', endJoy);
 
     this.scale.on('resize', () => this.layoutUI());
+    this.events.once('shutdown', () => {
+      if (this.hudRoot) this.hudRoot.style.display = 'none';
+      if (this.lvlEl) this.lvlEl.style.display = 'none';
+      if (this.dockEl) this.dockEl.style.display = 'none';
+      if (this.fullEl) this.fullEl.style.display = 'none';
+      if (this.hammerEl) this.hammerEl.style.display = 'none';
+    });
     this.buildExtras();
     this.layoutUI();
     this.time.addEvent({ delay: 600, loop: true, callback: () => {
