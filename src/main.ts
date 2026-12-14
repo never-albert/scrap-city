@@ -1882,7 +1882,20 @@ class Main extends Phaser.Scene {
       const sub = left.appendChild(document.createElement('small'));
       const price = btn.appendChild(document.createElement('span'));
       price.className = 'shop-price';
-      btn.onclick = () => { if (!this.settingsOpen && d.can()) { d.buy(); this.save(); this.updateHtmlHud(); } };
+      btn.onclick = () => {
+        if (this.settingsOpen) return;
+        if (d.can()) {
+          d.buy();
+          audio.buy();
+          haptics.impact('light');
+          this.save();
+          this.updateHtmlHud();
+          this.popHud('.hud-pill.money');
+        } else if (!d.done()) {
+          audio.error();
+          haptics.notify('error');
+        }
+      };
       return { btn, sub, price };
     });
 
@@ -2674,7 +2687,7 @@ class Main extends Phaser.Scene {
       this.btn(row, 'Сдать', () => {
         need.forEach(([k, v]) => [this.bag, ...this.allStorages()].forEach(st => { const t = Math.min(v, st[k]); st[k] -= t; v -= t; }));
         state.money += o.reward; state.stats.sold += o.reward; state.orders.splice(n, 1); this.addXp(need.reduce((a, [, v]) => a + v, 0));
-        this.save(); audio.sell(); this.renderMonitor();
+        this.save(); audio.sell(true); haptics.notify('success'); this.popHud('.hud-pill.money'); this.renderMonitor();
       }).disabled = !need.every(([k, v]) => have(k) >= v);
     });
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
@@ -2899,11 +2912,11 @@ class Main extends Phaser.Scene {
     win.append(`Деньги: $${Math.floor(state.money)} | Боксов: ${state.cases} | Отмычек: ${state.lockpicks}`, document.createElement('br'));
     const p1 = win.appendChild(document.createElement('p'));
     p1.textContent = 'Бокс с ломом (чаще всего не окупается):';
-    this.btn(win, `Купить бокс — $${CASE_PRICE}`, () => { state.money -= CASE_PRICE; state.cases++; this.save(); this.renderKiosk(); })
+    this.btn(win, `Купить бокс — $${CASE_PRICE}`, () => { state.money -= CASE_PRICE; state.cases++; audio.buy(); haptics.impact('light'); this.save(); this.renderKiosk(); })
       .disabled = state.money < CASE_PRICE;
     const p2 = win.appendChild(document.createElement('p'));
     p2.textContent = 'Отмычка (для взлома закрытых гаражей на востоке):';
-    this.btn(win, `Купить отмычку — $${LOCKPICK_PRICE}`, () => { state.money -= LOCKPICK_PRICE; state.lockpicks++; this.save(); this.renderKiosk(); }, '#6d4c41')
+    this.btn(win, `Купить отмычку — $${LOCKPICK_PRICE}`, () => { state.money -= LOCKPICK_PRICE; state.lockpicks++; audio.buy(); haptics.impact('light'); this.save(); this.renderKiosk(); }, '#6d4c41')
       .disabled = state.money < LOCKPICK_PRICE;
     win.appendChild(document.createElement('br'));
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
@@ -2935,13 +2948,37 @@ class Main extends Phaser.Scene {
     }
     view.insertAdjacentHTML('beforeend', '<div style="position:absolute;left:50%;top:0;bottom:0;width:3px;background:#f00"></div>');
     requestAnimationFrame(() => requestAnimationFrame(() => { strip.style.transform = `translateX(${view.clientWidth / 2 - 35 * 90 - 45}px)`; }));
+    let lastCell = -1;
+    const tickCase = () => {
+      if (!this.caseSpinning || !this.invOpen || this.modal !== 'case') return;
+      const tr = getComputedStyle(strip).transform;
+      if (tr && tr !== 'none') {
+        const m = new DOMMatrixReadOnly(tr);
+        const cell = Math.floor((view.clientWidth / 2 - m.m41) / 90);
+        if (cell !== lastCell && lastCell !== -1) {
+          audio.caseTick();
+          haptics.impact('light');
+        }
+        lastCell = cell;
+      }
+      requestAnimationFrame(tickCase);
+    };
+    requestAnimationFrame(tickCase);
     const out = win.appendChild(document.createElement('p'));
     this.caseTimer?.remove();
     this.caseTimer = this.time.delayedCall(4200, () => {
       this.caseSpinning = false;
       if (!this.invOpen || this.modal !== 'case') return;
       out.textContent = prize.key ? `Выпало: ${METALS[prize.key].name}, ${prize.kg} кг (в рюкзаке)` : 'Пусто. Не повезло.';
-      audio.sell();
+      if (prize.key) {
+        const isRare = prize.key === 'rare' || (prize.key === 'copper' && prize.kg >= 5);
+        audio.caseWin(isRare);
+        haptics.notify('success');
+        if (isRare) this.softShake(180, 0.004);
+      } else {
+        audio.error();
+        haptics.notify('error');
+      }
     });
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
   }
@@ -2966,7 +3003,8 @@ class Main extends Phaser.Scene {
       state.money -= ENERGY_PRICE;
       state.energyMs = Math.min(ENERGY_DURATION_MS * 10, state.energyMs + ENERGY_DURATION_MS);
       this.save();
-      audio.sell();
+      audio.energy();
+      haptics.impact('medium');
       this.showToast('Энергетик выпит! Скорость повышена на 60 сек.');
       this.renderParkKiosk();
     }, '#2e7d32').disabled = state.money < ENERGY_PRICE;
@@ -2991,15 +3029,21 @@ class Main extends Phaser.Scene {
       this.save();
       if (take > 0) {
         audio.pickup(k);
+        haptics.impact('light');
+        this.spawnBurst(this.hero.x, this.hero.y, METALS[k].color, 6);
         const note = take < kg ? ` (влезло ${take} из ${kg} кг)` : ` (${take} кг)`;
         this.showToast(`Найдено в баке: ${METALS[k].name}${note}`);
       } else {
+        audio.error();
+        haptics.notify('error');
         this.showToast('В баке был металл, но рюкзак полон!');
       }
     } else {
       const cash = Phaser.Math.Between(5, 20);
       state.money += cash;
       audio.sell();
+      haptics.impact('light');
+      this.spawnBurst(this.hero.x, this.hero.y, 0x69f0ae, 6);
       this.save();
       this.showToast(`Найдено в баке: $${cash}!`);
     }
@@ -3131,7 +3175,6 @@ class Main extends Phaser.Scene {
       : 'Нажмите ПРОБЕЛ или кликните по шкале, когда бегунок в зелёной зоне!';
 
     const triggerOwner = () => {
-      this.cameras.main.shake(150, 0.004);
       this.stopLockpickLoop();
       this.closeInventory();
       state.stats.owner++;
@@ -3141,7 +3184,9 @@ class Main extends Phaser.Scene {
       this.piles = [];
       for (let i = 0; i < PILES[state.attention]; i++) this.spawnPile(true);
       this.save();
-      audio.tone(160, 0, 0.35, 'sawtooth', 0.16, 90);
+      this.softShake(240, 0.0055);
+      audio.ownerCaught();
+      haptics.impact('heavy');
       this.showToast('Пришёл владелец гаража!\nОн избил вас и забрал весь металл из рюкзака.');
     };
 
@@ -3156,7 +3201,8 @@ class Main extends Phaser.Scene {
       if (isHit) {
         hits++;
         flash('hit');
-        audio.pickup('copper');
+        audio.lockHit();
+        haptics.impact('light');
         if (hits >= lock.hits) {
           this.stopLockpickLoop();
           this.closeInventory();
@@ -3177,7 +3223,8 @@ class Main extends Phaser.Scene {
       } else {
         hits = 0;
         flash('miss');
-        audio.tone(220, 0, 0.18, 'square', 0.12);
+        audio.lockMiss();
+        haptics.notify('error');
         const pOwnerMiss = Math.min(NIGHT_OWNER_MISS_CAP, lock.ownerMiss * riskMult());
         if (Math.random() < pOwnerMiss) {
           triggerOwner();
@@ -3186,7 +3233,7 @@ class Main extends Phaser.Scene {
         const pct = Math.round(lock.breakChance * 100);
         if (inBad || Math.random() < lock.breakChance) {
           state.lockpicks = Math.max(0, state.lockpicks - 1);
-          this.cameras.main.shake(150, 0.004);
+          this.softShake(150, 0.004);
           this.save();
           if (state.lockpicks < 1) {
             this.stopLockpickLoop();
@@ -3240,7 +3287,8 @@ class Main extends Phaser.Scene {
     const scaleKg = (v: number) => Math.max(1, Math.round(v * mult));
     let r = Math.random();
     if (lock.rollBonus > 0) r = Math.min(0.999, r + lock.rollBonus);
-    audio.sell();
+    audio.lockOpen();
+    haptics.notify('success');
     if (r < 0.25) {
       this.save();
       this.showToast('Гараж взломан! Внутри оказалось пусто...');
@@ -3268,6 +3316,10 @@ class Main extends Phaser.Scene {
       const added = Math.min(3, freeHeavy);
       for (let i = 0; i < added; i++) state.heavy.push(0);
       this.save();
+      this.softShake(220, 0.005);
+      haptics.impact('heavy');
+      this.spawnBurst(this.hero.x, this.hero.y, 0xffd54f, 16, 95);
+      this.spawnPulseRing(this.hero.x, this.hero.y, 0xffd54f, 2.2, 460);
       if (added === 3) {
         this.showToast('ДЖЕКПОТ! В гараже найдено 3 холодильника! Разберите их дома на станке.');
       } else if (added > 0) {
@@ -3331,7 +3383,8 @@ class Main extends Phaser.Scene {
       state.money -= SUPPLY_PRICE;
       bench.supplies = Math.min(MAX_SUPPLIES, bench.supplies + 1);
       this.save();
-      audio.pickup('iron');
+      audio.buy();
+      haptics.impact('light');
       this.renderBench();
     }, '#1565c0').disabled = state.money < SUPPLY_PRICE || bench.supplies >= MAX_SUPPLIES;
 
@@ -3347,7 +3400,8 @@ class Main extends Phaser.Scene {
         state.stats.heavy++;
         this.benchNotified.delete(idx);
         this.save();
-        audio.sell();
+        audio.benchDone();
+        haptics.notify('success');
         this.showToast(`Разобрано: ${item.name}! Металл в рюкзаке.`);
         this.renderBench();
       } else if (canStart) {
@@ -3357,7 +3411,8 @@ class Main extends Phaser.Scene {
         bench.job = { heavy: heavyType, remainingMs: durMs };
         this.benchNotified.delete(idx);
         this.save();
-        audio.pickup('copper');
+        audio.benchStart();
+        haptics.impact('medium');
         this.renderBench();
       }
     }, isDone ? '#2e7d32' : '#ef6c00').disabled = !isDone && !canStart;
@@ -3647,7 +3702,7 @@ class Main extends Phaser.Scene {
         b.onclick = () => {
           state[branch.key] = i;
           if (this.place === 'city') for (let n = 0; n < 300 && this.piles.length < PILES[state.attention]; n++) this.spawnPile();
-          this.save(); audio.sell(); this.renderTree();
+          this.save(); audio.buy(); haptics.notify('success'); this.renderTree();
         };
       });
     });
@@ -3899,6 +3954,16 @@ class Main extends Phaser.Scene {
         this.stepX = x; this.stepY = y;
       }
     }
+    if ((this.place === 'city' || this.place === 'flat') && !this.menuOpen && !this.pauseOpen && !this.settingsOpen) {
+      const sdx = x - this.heroStepX, sdy = y - this.heroStepY, sd = Math.hypot(sdx, sdy);
+      if (sd > 26) {
+        if (sd < 90) {
+          const surface = this.place === 'flat' ? 'flat' : state.snowCover ? 'snow' : this.activeEvent === 'rain' ? 'rain' : 'road';
+          audio.step(surface);
+        }
+        this.heroStepX = x; this.heroStepY = y;
+      }
+    }
     if (this.frame % 6 === 0) this.updateHint();
     if (this.invOpen || this.settingsOpen || this.buildMenuOpen || this.placing) {
       this.hint.setVisible(false);
@@ -3980,6 +4045,8 @@ class Main extends Phaser.Scene {
         if (b.job && !this.benchNotified.has(idx) && b.job.remainingMs <= 0) {
           this.benchNotified.add(idx);
           const tag = state.benches.length > 1 ? ` #${idx + 1}` : '';
+          audio.benchDone();
+          haptics.notify('success');
           this.showToast(`Разборочный станок${tag} закончил работу! Заберите металл дома.`);
         }
       });
@@ -4031,6 +4098,14 @@ class Main extends Phaser.Scene {
     while (state.xp >= xpNeeded()) {
       state.xp -= xpNeeded();
       state.level++;
+      audio.levelUp();
+      haptics.notify('success');
+      if (this.hero) {
+        this.spawnBurst(this.hero.x, this.hero.y, 0xffd54f, 18, 95);
+        this.spawnPulseRing(this.hero.x, this.hero.y, 0xffd54f, 2.4, 480);
+      }
+      this.softShake(160, 0.003);
+      this.popHud('.lvl-bar');
       this.showToast(`Уровень ${state.level}!\n+1 очко навыков`);
       if (state.level === FACTORY_LEVEL) {
         this.updateFactoryGate();
@@ -4365,7 +4440,10 @@ class Main extends Phaser.Scene {
         }
       }
     }
-    if (unlocked > 0 && !silent) audio.pickup('rare');
+    if (unlocked > 0 && !silent) {
+      audio.achievement();
+      haptics.notify('success');
+    }
   }
 
   renderDonate() {
@@ -5560,20 +5638,33 @@ class Main extends Phaser.Scene {
             p.setPosition(px, py);
             dx = hx - px; dy = hy - py;
             dSq = dx * dx + dy * dy;
+            audio.magnetPull();
+            if (Math.random() < 0.12) this.spawnBurst(px, py, 0x80deea, 1, 24, 0);
           }
         }
         const shouldVis = !p.hidden || dSq < scanRSq;
-        if (p.visible !== shouldVis) p.setVisible(shouldVis);
+        if (p.visible !== shouldVis) {
+          if (!p.visible && shouldVis && p.hidden) {
+            audio.detectorPing();
+            this.spawnPulseRing(p.x, p.y, 0x4fc3f7, 1.15, 300);
+          }
+          p.setVisible(shouldVis);
+        }
 
         if (p.heavy !== undefined) {
           if (dSq < heavySq && state.heavy.length >= MAX_HEAVY && this.time.now > this.heavyWarnAt) {
             this.heavyWarnAt = this.time.now + 4000;
+            audio.error();
+            haptics.notify('error');
             this.showToast(`Максимум тяжёлых предметов (${MAX_HEAVY}/${MAX_HEAVY})`);
           }
           if (dSq < heavySq && state.heavy.length < MAX_HEAVY) {
             state.heavy.push(p.heavy);
             this.showToast(`${HEAVY[p.heavy].name}! Разберите дома на станке`);
-            audio.pickup('iron');
+            audio.pickupHeavy();
+            haptics.impact('medium');
+            this.spawnBurst(p.x, p.y, 0x90a4ae, 8, 60);
+            this.bounceHero(0.16);
             this.recyclePile(p);
             this.piles.splice(i, 1);
             this.save();
@@ -5587,8 +5678,16 @@ class Main extends Phaser.Scene {
           bagW += p.weight;
           state.stats.kg += p.weight;
           if (m === 'rare') state.stats.rare += p.weight;
-          this.floatText(p.x, p.y - 8, `+${p.weight} ${METALS[m].name}`);
+          this.floatText(p.x, p.y - 8, `+${p.weight} ${METALS[m].name}`, cssHex(METALS[m].color), m === 'rare');
           audio.pickup(m);
+          haptics.impact(m === 'rare' ? 'medium' : 'light');
+          this.spawnBurst(p.x, p.y, METALS[m].color, m === 'rare' ? 14 : 6);
+          if (m === 'rare') {
+            this.spawnPulseRing(p.x, p.y, 0xffd54f, 1.8, 380);
+            this.softShake(110, 0.0025);
+          }
+          this.bounceHero(0.11);
+          this.popHud('.hud-bag');
           this.recyclePile(p);
           this.piles.splice(i, 1);
         }
@@ -5603,13 +5702,17 @@ class Main extends Phaser.Scene {
         const mult = this.activeEvent === 'buyer' ? BUYER_SELL_MULT : 1;
         const sum = Math.round(rawSum * mult);
         if (sum) {
+          const big = sum >= 200;
           state.money += sum;
           state.stats.sold += sum;
           this.addXp(kg);
-          this.floatText(hx, hy - 20, mult > 1 ? `+$${sum} (+30%)` : `+$${sum}`, '#69f0ae');
+          this.floatText(hx, hy - 20, mult > 1 ? `+$${sum} (+30%)` : `+$${sum}`, '#69f0ae', big);
           this.floatText(hx, hy - 40, `+${kg} XP`, '#ea80fc');
+          this.spawnBurst(hx, hy, 0x69f0ae, big ? 14 : 8, 85);
+          this.popHud('.hud-pill.money');
           this.save();
-          audio.sell();
+          audio.sell(big);
+          haptics.impact('medium');
         }
       }
     }
@@ -5630,6 +5733,20 @@ class Main extends Phaser.Scene {
     if (!this.caseSpinning) this.updateFullSignal();
     this.drawLevel();
     this.updateFeel(safeDt);
+    if (this.frame % 12 === 0) {
+      const nightness = this.nightAmount();
+      const mood: AudioMood = this.menuOpen ? 'menu'
+        : (this.pauseOpen || this.settingsOpen) ? 'paused'
+        : this.place !== 'city' ? 'flat'
+        : nightness > 0.45 ? 'night' : 'day';
+      audio.setMood(mood);
+      const inCityActive = this.place === 'city' && !this.menuOpen && !this.pauseOpen && !this.settingsOpen;
+      audio.setAmbient({
+        rain: inCityActive && this.activeEvent === 'rain',
+        night: inCityActive && nightness > 0.45,
+        bench: this.place === 'flat' && !this.pauseOpen && !this.settingsOpen && state.benches.some(b => b.job !== null),
+      });
+    }
   }
 }
 
@@ -5738,6 +5855,8 @@ class TutorialScene extends Phaser.Scene {
   }
 
   create() {
+    audio.setAmbient({ rain: false, night: false, bench: false });
+    audio.setMood('day');
     // полный сброс локального состояния при (пере)запуске сцены
     this.tState = { bag: emptyStock(), money: 0, picks: 0, workers: 0 };
     this.soldDone = false;
@@ -6252,7 +6371,8 @@ class TutorialScene extends Phaser.Scene {
       if (isHit) {
         hits++;
         flash('hit');
-        audio.pickup('copper');
+        audio.lockHit();
+        haptics.impact('light');
         if (hits >= 3) {
           this.stopLockpick();
           this.garageImg.setTexture('garageOpen');
