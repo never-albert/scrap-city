@@ -11,6 +11,11 @@ const tg = (window as unknown as {
       setHeaderColor?: (color: string) => void;
       setBackgroundColor?: (color: string) => void;
       BackButton?: { show?: () => void; hide?: () => void; onClick?: (cb: () => void) => void };
+      HapticFeedback?: {
+        impactOccurred?: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => void;
+        notificationOccurred?: (type: 'error' | 'success' | 'warning') => void;
+        selectionChanged?: () => void;
+      };
       openInvoice?: (url: string, cb?: (status: string) => void) => void;
       CloudStorage?: {
         setItem?: (key: string, value: string, cb?: (err: unknown, ok?: boolean) => void) => void;
@@ -449,7 +454,11 @@ interface State {
   lastSeen: number;
   maxSeenTime: number;
   volume: number;
+  musicVol: number;
+  sfxVol: number;
   muted: boolean;
+  haptics: boolean;
+  vfx: boolean;
   snowCover: boolean;
   snowfall: boolean;
   antialias: boolean;
@@ -482,7 +491,7 @@ interface State {
 function defaultState(): State {
   return {
     money: 0, capacity: 10, detector: false, workers: 0, workerDetectors: 0, magnet: false,
-    lastSeen: 0, maxSeenTime: 0, volume: 0.7, muted: false, snowCover: false, snowfall: false, antialias: true, ecoMode: false,
+    lastSeen: 0, maxSeenTime: 0, volume: 0.7, musicVol: 0.5, sfxVol: 0.8, muted: false, haptics: true, vfx: true, snowCover: false, snowfall: false, antialias: true, ecoMode: false,
     level: 1, xp: 0, offline: 0, attention: 0, luck: 0, moveSpeed: 0, crew: [], orders: [], cases: 0, heavy: [],
     benches: [], shelves: [], lockpicks: 0, energyMs: 0,
     garageCooldowns: GARAGES.map(() => 0),
@@ -624,7 +633,11 @@ function loadAndSanitizeState(overrideRaw?: unknown): { state: State; repaired: 
     base.maxSeenTime = num('maxSeenTime', 0, 1e15, base.lastSeen);
     if (base.maxSeenTime < base.lastSeen) base.maxSeenTime = base.lastSeen;
     base.volume = num('volume', 0, 1, 0.7);
+    base.musicVol = num('musicVol', 0, 1, 0.5);
+    base.sfxVol = num('sfxVol', 0, 1, 0.8);
     base.muted = bool('muted', false);
+    base.haptics = bool('haptics', true);
+    base.vfx = bool('vfx', true);
     base.snowCover = bool('snowCover', false);
     base.snowfall = bool('snowfall', false);
     base.antialias = bool('antialias', true);
@@ -929,6 +942,21 @@ const skillPoints = () =>
 const OFFLINE_CAP_SEC = 12 * 3600;
 const DEPOT = { x: 800, y: 675 };
 const cssHex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+
+const haptics = {
+  impact(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft' = 'light') {
+    if (!state.haptics) return;
+    try { tg?.HapticFeedback?.impactOccurred?.(style); } catch { /* ignore */ }
+  },
+  notify(type: 'error' | 'success' | 'warning') {
+    if (!state.haptics) return;
+    try { tg?.HapticFeedback?.notificationOccurred?.(type); } catch { /* ignore */ }
+  },
+  select() {
+    if (!state.haptics) return;
+    try { tg?.HapticFeedback?.selectionChanged?.(); } catch { /* ignore */ }
+  },
+};
 
 const audio = {
   ctx: null as AudioContext | null,
@@ -1739,8 +1767,8 @@ class Main extends Phaser.Scene {
       return;
     }
     this.resetting = true;
-    const { volume, muted, snowCover, snowfall, antialias, ecoMode } = state;
-    const resetJson = JSON.stringify({ volume, muted, snowCover, snowfall, antialias, ecoMode, tutorialDone: true, lastSeen: Date.now() });
+    const { volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode } = state;
+    const resetJson = JSON.stringify({ volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode, tutorialDone: true, lastSeen: Date.now() });
     if (isTgMiniApp) {
       cloudPush(resetJson, true, () => window.location.reload());
       return;
@@ -4342,35 +4370,69 @@ class Main extends Phaser.Scene {
     };
 
     if (this.setTab === 'audio') {
-      addRow('Звук', 'Включить или отключить все звуковые эффекты', toggleBtn(!state.muted, () => {
+      addRow('Звук', 'Включить или отключить весь звук в игре', toggleBtn(!state.muted, () => {
         state.muted = !state.muted;
         audio.init();
         if (!state.muted) audio.sell();
+        haptics.select();
         this.save();
       }));
 
-      const volWrap = document.createElement('div');
-      volWrap.className = 'set-vol';
-      const setVol = (v: number) => {
-        state.volume = Phaser.Math.Clamp(Math.round(v * 10) / 10, 0, 1);
-        if (state.volume > 0) state.muted = false;
+      const makeVolRow = (label: string, desc: string, getVal: () => number, onChange: (v: number) => void) => {
+        const volWrap = document.createElement('div');
+        volWrap.className = 'set-vol';
+        const cur = getVal();
+        const apply = (v: number) => {
+          const clamped = Phaser.Math.Clamp(Math.round(v * 10) / 10, 0, 1);
+          onChange(clamped);
+          haptics.select();
+          this.save();
+          this.renderSettings();
+        };
+        const minus = volWrap.appendChild(document.createElement('button'));
+        minus.textContent = '−';
+        minus.onclick = () => apply(getVal() - 0.1);
+        const range = volWrap.appendChild(document.createElement('input'));
+        range.type = 'range'; range.min = '0'; range.max = '100'; range.step = '10';
+        range.value = String(Math.round(cur * 100));
+        range.onchange = () => apply(Number(range.value) / 100);
+        const plus = volWrap.appendChild(document.createElement('button'));
+        plus.textContent = '+';
+        plus.onclick = () => apply(getVal() + 0.1);
+        addRow(`${label}: ${Math.round(cur * 100)}%`, desc, volWrap);
+      };
+
+      makeVolRow('Общая громкость', 'Общий уровень звука', () => state.volume, v => {
+        state.volume = v;
+        if (v > 0) state.muted = false;
         audio.init();
         audio.pickup('copper');
+      });
+
+      makeVolRow('Музыка', 'Фоновая музыка в меню, городе и квартире', () => state.musicVol, v => {
+        state.musicVol = v;
+        if (v > 0) state.muted = false;
+        audio.init();
+      });
+
+      makeVolRow('Эффекты и эмбиент', 'Звуки действий, шагов, дождя и станков', () => state.sfxVol, v => {
+        state.sfxVol = v;
+        if (v > 0) state.muted = false;
+        audio.init();
+        audio.pickup('alu');
+      });
+
+      addRow('Вибрация', 'Тактильный отклик в Telegram Mini App', toggleBtn(state.haptics, () => {
+        state.haptics = !state.haptics;
+        if (state.haptics) haptics.select();
         this.save();
-        this.renderSettings();
-      };
-      const minus = volWrap.appendChild(document.createElement('button'));
-      minus.textContent = '−';
-      minus.onclick = () => setVol(state.volume - 0.1);
-      const range = volWrap.appendChild(document.createElement('input'));
-      range.type = 'range'; range.min = '0'; range.max = '100'; range.step = '10';
-      range.value = String(Math.round(state.volume * 100));
-      range.onchange = () => setVol(Number(range.value) / 100);
-      const plus = volWrap.appendChild(document.createElement('button'));
-      plus.textContent = '+';
-      plus.onclick = () => setVol(state.volume + 0.1);
-      addRow(`Громкость: ${Math.round(state.volume * 100)}%`, 'Общая громкость эффектов', volWrap);
+      }));
     } else if (this.setTab === 'gfx') {
+      addRow('Визуальные эффекты', 'Пиксельные частицы, искры станков и тряска камеры', toggleBtn(state.vfx, () => {
+        state.vfx = !state.vfx;
+        haptics.select();
+        this.save();
+      }));
       addRow('Снежный город', 'Покрыть кварталы и крыши снегом', toggleBtn(state.snowCover, () => {
         state.snowCover = !state.snowCover; this.applySnow(); this.save();
       }));
