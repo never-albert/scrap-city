@@ -408,7 +408,7 @@ const CITY_EVENTS: Record<CityEventKey, { title: string; hud: string; desc: stri
 const EVENT_KEYS = Object.keys(CITY_EVENTS) as CityEventKey[];
 const BUYER_POS = { x: 844, y: 608 };
 
-const LOCKED_MODALS = new Set(['lockpick', 'case', 'menu', 'door', 'saveIO']);
+const LOCKED_MODALS = new Set(['lockpick', 'case', 'menu', 'door', 'saveIO', 'donate']);
 const GRID_CELL = 400;
 
 type InvKey = MetalKey | 'cases' | 'lockpicks';
@@ -1692,6 +1692,32 @@ class Main extends Phaser.Scene {
 
   create(data?: { fromTutorial?: boolean }) {
     if (!state.tutorialDone) { this.scene.start('Tutorial'); return; }
+    // Сброс ссылок на Phaser-объекты при повторном входе в Main (например, после «ОБУЧЕНИЕ»)
+    this.bag = state.bag;
+    this.piles = [];
+    this.pilePool = [];
+    this.solids = [];
+    this.cityGrid = new Map();
+    this.cabinets = [];
+    this.cabinetZones = [];
+    this.benchPos = [];
+    this.benchZones = [];
+    this.shelfPos = [];
+    this.shelfZones = [];
+    this.flatArt = [];
+    this.benchGhost = undefined;
+    this.floats = [];
+    this.floatNext = 0;
+    this.steps = [];
+    this.stepNext = 0;
+    this.vfxPool = [];
+    this.vfxNext = 0;
+    this.ringPool = [];
+    this.ringNext = 0;
+    this.pendingHudPops.clear();
+    this.snowLayer = undefined;
+    this.miniImg = undefined;
+    this.place = 'city';
     this.skipStartMenu = Boolean(data?.fromTutorial);
     this.cameras.main.setBounds(0, 0, this.W, this.H);
     this.buildSprites();
@@ -1876,7 +1902,7 @@ class Main extends Phaser.Scene {
     }
 
     this.shopDefs = [
-      { title: 'Металлоискатель', sub: () => 'Видит скрытое, выше шанс редкого', price: () => state.detector ? 'Куплен' : `$${costs.detector()}`, done: () => state.detector,
+      { title: 'Металлоискатель', sub: () => 'Видит скрытое, выше шанс золота', price: () => state.detector ? 'Куплен' : `$${costs.detector()}`, done: () => state.detector,
         can: () => !state.detector && state.money >= costs.detector(),
         buy: () => { state.money -= costs.detector(); state.detector = true; } },
       { title: 'Магнит', sub: () => 'Притягивает металл рядом', price: () => state.magnet ? 'Куплен' : `$${costs.magnet()}`, done: () => state.magnet,
@@ -2145,7 +2171,9 @@ class Main extends Phaser.Scene {
 
   disarmReset() {
     this.resetTimer?.remove();
+    const wasArmed = this.resetArmed;
     this.resetArmed = false;
+    if (wasArmed && this.settingsOpen) this.renderSettings();
   }
 
   resetProgress() {
@@ -2442,9 +2470,11 @@ class Main extends Phaser.Scene {
       .door.mine:hover .leaf,.door.mine.ajar .leaf{transform:rotateY(28deg)}`;
       document.head.appendChild(css);
     }
-    this.homeEl = document.createElement('div');
-    this.homeEl.className = 'home';
-    document.body.appendChild(this.homeEl);
+    if (!this.homeEl) {
+      this.homeEl = document.createElement('div');
+      this.homeEl.className = 'home';
+      document.body.appendChild(this.homeEl);
+    }
   }
 
   leaveHome() {
@@ -2583,10 +2613,10 @@ class Main extends Phaser.Scene {
       this.escListenerAttached = true;
       const handleBack = () => {
         if (!this.scene.isActive()) return;
+        if (this.invOpen) { this.closeInventory(); return; }
         if (this.settingsOpen) { this.closeSettings(); return; }
         if (this.buildMenuOpen) { this.closeBuildMenu(); return; }
         if (this.placing) { this.cancelPlacing(); return; }
-        if (this.invOpen) { this.closeInventory(); return; }
         if (this.menuOpen) return;
         if (this.pauseOpen) { this.closePause(); return; }
         this.openPause();
@@ -3630,9 +3660,11 @@ class Main extends Phaser.Scene {
     this.time.addEvent({ delay: 60000, loop: true, callback: () => this.addOrder() });
 
     // панель строительства (1/4 экрана) и предпросмотр станка
-    this.buildEl = document.createElement('div');
-    this.buildEl.className = 'build-panel';
-    document.body.appendChild(this.buildEl);
+    if (!this.buildEl) {
+      this.buildEl = document.createElement('div');
+      this.buildEl.className = 'build-panel';
+      document.body.appendChild(this.buildEl);
+    }
     this.benchPreview = this.add.graphics().setDepth(15).setVisible(false);
 
     if (!this.hammerEl) {
@@ -4263,7 +4295,7 @@ class Main extends Phaser.Scene {
       return `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="4,18 7,7 17,7 20,18" fill="#ffd700" stroke="#fff59d" stroke-width="1.5"/></svg>`;
     };
     const itemName: Record<InvKey, string> = {
-      iron: 'Железо', alu: 'Алюминий', copper: 'Медь', rare: 'Редкий', cases: 'Бокс', lockpicks: 'Отмычка',
+      iron: 'Железо', alu: 'Алюминий', copper: 'Медь', rare: 'Золото', cases: 'Бокс', lockpicks: 'Отмычка',
     };
     const slotHtml = (k: InvKey, count: number) =>
       `${slotIcon(k)}<span>${itemName[k]}</span><b>${count}</b>`;
@@ -4727,6 +4759,7 @@ class Main extends Phaser.Scene {
   }
 
   updateCityEvents(dt: number) {
+    if (this.menuOpen || this.pauseOpen) return;
     if (this.activeEvent) {
       this.eventMs -= dt;
       if (this.eventMs <= 0) this.endCityEvent();
@@ -5601,8 +5634,10 @@ class Main extends Phaser.Scene {
   update(_: number, dt: number) {
     if (!this.hero) return;
     const safeDt = Math.min(dt, 100);
-    this.advanceTimers(safeDt);
-    this.updateCityEvents(safeDt);
+    if (!this.menuOpen && !this.pauseOpen) {
+      this.advanceTimers(safeDt);
+      this.updateCityEvents(safeDt);
+    }
 
     const sp = (state.energyMs > 0 ? 320 : 220) * SPEED_SKILLS[state.moveSpeed];
     let vx = (this.cursors.right.isDown || this.wasd.D.isDown ? 1 : 0) - (this.cursors.left.isDown || this.wasd.A.isDown ? 1 : 0);
@@ -6669,6 +6704,7 @@ if (isTgMiniApp && tg?.CloudStorage?.getItems) {
   const fallback = window.setTimeout(startOnce, 2500);
   tg.CloudStorage.getItems(keys, (err, vals) => {
     window.clearTimeout(fallback);
+    if (started) return;
     if (!err && vals) {
       const n = Number(vals.st_n) || 0;
       if (n > 0) {
@@ -6678,6 +6714,7 @@ if (isTgMiniApp && tg?.CloudStorage?.getItems) {
           const parsed = JSON.parse(decodeSave(raw));
           const res = loadAndSanitizeState(parsed);
           Object.assign(state, res.state);
+          ensureCrew();
           saveWasRepaired = res.repaired;
         } catch { /* ignore invalid cloud payload */ }
       }
