@@ -1369,6 +1369,268 @@ interface Pile extends Phaser.GameObjects.Image {
 }
 
 
+function makePixelBuilding(
+  scene: Phaser.Scene,
+  key: string,
+  w: number,
+  h: number,
+  draw: (px: (x: number, y: number, rw: number, rh: number, col: string) => void) => void,
+  scale = 2
+) {
+  if (scene.textures.exists(key)) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  const px = (x: number, y: number, rw: number, rh: number, col: string) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(Math.round(x) * scale, Math.round(y) * scale, Math.round(rw) * scale, Math.round(rh) * scale);
+  };
+  draw(px);
+  scene.textures.addCanvas(key, canvas)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+}
+
+function renderBuildingSprites(scene: Phaser.Scene) {
+  const O = '#18202c';
+
+  // 1. ПРИЁМ МЕТАЛЛА (80x50 арт-пикселей = 160x100 в мире) — по референсу скриншота
+  makePixelBuilding(scene, 'depot', 80, 50, px => {
+    // Внешний контур
+    px(0, 0, 80, 50, O);
+    // Крыша с парапетом (y: 1..11)
+    px(1, 1, 78, 10, '#49586a');
+    px(2, 2, 76, 1, '#8ca0b5');
+    px(2, 3, 76, 7, '#647589');
+    px(2, 3, 76, 1, '#4b5b6e');
+    // Кондиционер и вентиляция на крыше
+    px(7, 3, 10, 6, O); px(8, 4, 8, 2, '#b0becb'); px(8, 6, 8, 2, '#738598'); px(9, 4, 3, 3, '#25313e');
+    px(24, 4, 8, 5, O); px(25, 5, 6, 3, '#58697c'); px(26, 6, 4, 1, '#263240');
+    px(61, 3, 11, 6, O); px(62, 4, 9, 2, '#aebbc8'); px(62, 6, 9, 2, '#6f8194'); px(63, 4, 4, 3, '#25313e');
+    // Карниз
+    px(1, 11, 78, 1, '#8ea1b5');
+    px(0, 12, 80, 1, O);
+
+    // Фасад (y: 13..48) — тёмный профлист с вертикальными рёбрами
+    px(1, 13, 78, 36, '#3e4c5e');
+    px(1, 13, 78, 2, '#283340');
+    for (let x = 4; x < 78; x += 4) {
+      px(x, 14, 1, 34, '#313d4d');
+      px(x + 1, 14, 1, 34, '#4c5c70');
+    }
+    // Каменный цоколь
+    px(1, 46, 78, 3, '#283340');
+
+    // Левая часть: крупный зелёный знак переработки (как на референсе)
+    const rx = 14, ry = 18;
+    // Тёмная подложка под знак
+    px(rx + 2, ry - 1, 8, 1, O); px(rx + 1, ry, 10, 3, O);
+    px(rx - 1, ry + 3, 14, 7, O); px(rx, ry + 10, 12, 2, O);
+    // Верхняя стрелка
+    px(rx + 3, ry, 6, 2, '#4cd964'); px(rx + 5, ry - 1, 3, 1, '#7cf08f'); px(rx + 8, ry + 1, 2, 2, '#2e9e44');
+    // Левая стрелка
+    px(rx, ry + 4, 3, 5, '#4cd964'); px(rx + 1, ry + 3, 2, 2, '#7cf08f'); px(rx, ry + 8, 4, 2, '#2e9e44');
+    // Правая стрелка
+    px(rx + 9, ry + 4, 3, 5, '#4cd964'); px(rx + 8, ry + 8, 4, 2, '#2e9e44'); px(rx + 6, ry + 9, 3, 2, '#4cd964');
+    // Центральный треугольный просвет
+    px(rx + 4, ry + 4, 4, 4, '#3e4c5e');
+
+    // Контейнер с металлоломом слева внизу (как на референсе)
+    px(4, 34, 24, 15, O);
+    // Куча металлолома сверху контейнера
+    px(6, 33, 20, 4, O);
+    px(7, 34, 5, 3, '#9aa8b8'); px(8, 34, 3, 1, '#dce4ec');
+    px(12, 33, 6, 4, '#7d8d9e'); px(13, 34, 3, 2, '#cfd8e3');
+    px(18, 34, 6, 3, '#c87f3a'); px(19, 34, 2, 1, '#f0b86e');
+    // Металлический корпус контейнера
+    px(5, 37, 22, 11, '#5d6d80');
+    px(5, 37, 22, 2, '#8798ab');
+    px(6, 40, 20, 6, '#485666');
+    px(9, 40, 2, 6, '#34404e'); px(15, 40, 2, 6, '#34404e'); px(21, 40, 2, 6, '#34404e');
+    px(5, 47, 22, 1, '#2b3642');
+
+    // Небольшой ящик/весы между контейнером и воротами
+    px(30, 41, 7, 8, O);
+    px(31, 42, 5, 6, '#6d7e91');
+    px(32, 43, 3, 2, '#9eb0c4');
+    px(32, 46, 3, 1, '#394654');
+
+    // Правая часть: тёмная вывеска «ПРИЁМ МЕТАЛЛА»
+    px(41, 14, 36, 11, O);
+    px(42, 15, 34, 9, '#232d3a');
+    px(42, 15, 34, 1, '#4c5d72');
+
+    // Зелёный козырёк над воротами (как на референсе)
+    px(40, 25, 38, 6, O);
+    px(41, 26, 36, 3, '#43a047');
+    for (let x = 42; x < 76; x += 6) px(x, 26, 3, 3, '#66bb6a');
+    px(41, 29, 36, 1, '#1e6b29');
+
+    // Открытые ворота с тёплым золотым светом изнутри
+    px(44, 31, 30, 18, O);
+    // Поднятые рольставни сверху
+    px(45, 32, 28, 4, '#7a8b9e');
+    px(45, 33, 28, 1, '#526173');
+    px(45, 35, 28, 1, '#526173');
+    // Тёплый интерьер
+    px(45, 36, 28, 12, '#c97828');
+    px(47, 36, 24, 10, '#f2a93b');
+    px(50, 36, 18, 7, '#ffdf73');
+    px(54, 36, 10, 3, '#fff5bd');
+    // Ящики и силуэты внутри по краям
+    px(45, 42, 5, 6, '#5c3c24'); px(46, 43, 3, 4, '#8c5d36');
+    px(68, 41, 5, 7, '#4f5d6b'); px(69, 42, 3, 5, '#768799');
+    // Порог и отсвет
+    px(45, 48, 28, 1, '#e8c468');
+  });
+
+  // 2. ЛАРЁК (35x25 арт-пикселей = 70x50 в мире)
+  makePixelBuilding(scene, 'kiosk', 35, 25, px => {
+    px(0, 0, 35, 25, O);
+    // Крыша + парапет + вент-короб
+    px(1, 1, 33, 5, '#526275');
+    px(2, 2, 31, 3, '#728397');
+    px(2, 2, 31, 1, '#98aac0');
+    px(25, 2, 6, 3, O); px(26, 3, 4, 1, '#aebbc9');
+    // Полосатый красно-кремовый козырёк
+    px(0, 6, 35, 6, O);
+    for (let x = 1; x < 34; x += 6) {
+      px(x, 7, 3, 4, '#c62828');
+      px(x + 3, 7, Math.min(3, 34 - (x + 3)), 4, '#eceff1');
+    }
+    px(1, 10, 33, 1, 'rgba(24,32,44,0.35)');
+    // Фасад
+    px(1, 12, 33, 12, '#475668');
+    px(1, 12, 33, 1, '#293442');
+    // Тёплое светящееся окно витрины
+    px(4, 13, 27, 7, O);
+    px(5, 14, 25, 5, '#f2a738');
+    px(5, 14, 25, 3, '#ffdf73');
+    px(6, 14, 6, 1, '#fff6c4');
+    // Товары на прилавке внутри
+    px(7, 17, 4, 2, '#d84315'); px(13, 16, 4, 3, '#607d8b'); px(19, 17, 5, 2, '#ef6c00'); px(26, 16, 3, 3, '#fdd835');
+    // Подоконник / прилавок
+    px(3, 20, 29, 2, '#8fa1b5');
+    px(3, 21, 29, 1, '#58697c');
+    // Нижние панели
+    px(2, 22, 31, 2, '#354252');
+    for (let x = 6; x < 32; x += 6) px(x, 22, 1, 2, '#242e3b');
+  });
+
+  // 3. ПАРКОВЫЙ КИОСК ЭНЕРГЕТИКОВ (38x24 арт-пикселей = 76x48 в мире)
+  makePixelBuilding(scene, 'parkKiosk', 38, 24, px => {
+    px(0, 0, 38, 24, O);
+    // Крыша
+    px(1, 1, 36, 5, '#3e5947');
+    px(2, 2, 34, 3, '#587863');
+    px(2, 2, 34, 1, '#85ab92');
+    px(5, 2, 6, 3, O); px(6, 3, 4, 1, '#aebbc9');
+    // Зелёно-жёлтый полосатый козырёк
+    px(0, 6, 38, 6, O);
+    for (let x = 1; x < 37; x += 6) {
+      px(x, 7, 3, 4, '#2e7d32');
+      px(x + 3, 7, Math.min(3, 37 - (x + 3)), 4, '#fdd835');
+    }
+    px(1, 10, 36, 1, 'rgba(24,32,44,0.35)');
+    // Фасад (тёмный графит + дерево)
+    px(1, 12, 36, 11, '#3e4e5c');
+    px(1, 12, 36, 1, '#26313d');
+    // Тёплое светящееся окно с банками энергетиков
+    px(4, 13, 30, 7, O);
+    px(5, 14, 28, 5, '#f0a63a');
+    px(5, 14, 28, 3, '#ffdf73');
+    px(7, 16, 3, 3, '#29b6f6'); px(11, 16, 3, 3, '#aeea00'); px(15, 16, 3, 3, '#29b6f6');
+    px(23, 16, 4, 3, '#ff7043'); px(28, 16, 3, 3, '#aeea00');
+    // Прилавок
+    px(3, 20, 32, 2, '#9eb0c4');
+    px(3, 21, 32, 1, '#5c6d80');
+    px(2, 22, 34, 1, '#2c3845');
+  });
+
+  // 4. ГАРАЖ ЗАКРЫТЫЙ И ОТКРЫТЫЙ (44x28 арт-пикселей = 88x56 в мире)
+  const drawGarageShell = (px: (x: number, y: number, rw: number, rh: number, col: string) => void) => {
+    px(0, 0, 44, 28, O);
+    // Бетонная крыша с парапетом
+    px(1, 1, 42, 7, '#4c5a6b');
+    px(2, 2, 40, 1, '#8b9db2');
+    px(2, 3, 40, 4, '#67778a');
+    px(2, 3, 40, 1, '#526173');
+    // Мелкие детали на крыше
+    px(6, 4, 6, 2, '#536275'); px(31, 4, 7, 2, '#536275');
+    // Карниз
+    px(0, 8, 44, 1, O);
+    // Кирпичные/бетонные боковые колонны фасада
+    px(1, 9, 42, 18, '#536070');
+    px(1, 9, 42, 1, '#2a3542');
+    for (let y = 11; y < 26; y += 4) {
+      px(2, y, 4, 1, '#3d4957');
+      px(38, y, 4, 1, '#3d4957');
+    }
+    px(1, 26, 42, 1, '#2a3542');
+  };
+
+  makePixelBuilding(scene, 'garageClosed', 44, 28, px => {
+    drawGarageShell(px);
+    // Металлические ребристые ворота
+    px(6, 9, 32, 18, O);
+    px(7, 10, 30, 16, '#6e7f91');
+    for (let y = 12; y < 26; y += 3) {
+      px(7, y, 30, 1, '#4c5b6d');
+      px(7, y + 1, 30, 1, '#899bb0');
+    }
+    // Центральный шов створок и золотой навесной замок
+    px(21, 10, 2, 16, '#364352');
+    px(19, 19, 6, 5, O);
+    px(20, 20, 4, 3, '#fdd835');
+    px(21, 20, 2, 1, '#fff59d');
+    px(20, 18, 4, 2, '#9eb0c4');
+  });
+
+  makePixelBuilding(scene, 'garageOpen', 44, 28, px => {
+    drawGarageShell(px);
+    // Открытый тёмный проём гаража
+    px(6, 9, 32, 18, O);
+    px(7, 10, 30, 16, '#1c2430');
+    // Поднятая шторка ворот сверху
+    px(7, 10, 30, 3, '#6e7f91');
+    px(7, 11, 30, 1, '#495768');
+    // Тёплый отсвет лампочки под потолком
+    px(20, 13, 4, 2, '#ffdf73');
+    px(17, 15, 10, 4, 'rgba(255, 223, 115, 0.16)');
+    // Силуэты стеллажа и кучи лома внутри
+    px(9, 17, 9, 8, '#394657');
+    px(10, 19, 7, 1, '#607388'); px(10, 22, 7, 1, '#607388');
+    px(24, 21, 10, 5, '#4c5a6b');
+    px(26, 20, 5, 3, '#c87f3a');
+    px(29, 22, 4, 3, '#9aa8b8');
+  });
+
+  // 5. ВХОДНАЯ ДВЕРЬ «ДОМ 7» (26x13 арт-пикселей = 52x26 в мире)
+  makePixelBuilding(scene, 'door', 26, 13, px => {
+    px(0, 0, 26, 13, O);
+    // Бетонный козырёк подъезда
+    px(1, 1, 24, 2, '#8fa1b5');
+    px(1, 2, 24, 1, '#526275');
+    // Фрамуга (тёплый свет над дверью)
+    px(3, 3, 20, 3, '#25303e');
+    px(5, 3, 16, 2, '#ffdf73');
+    px(12, 3, 2, 2, '#25303e');
+    // Двустворчатая тёмно-стальная дверь
+    px(3, 6, 20, 6, '#394758');
+    px(4, 7, 8, 5, '#4b5c70');
+    px(14, 7, 8, 5, '#4b5c70');
+    px(12, 6, 2, 6, '#232e3b');
+    // Ручки
+    px(10, 9, 1, 2, '#fdd835');
+    px(15, 9, 1, 2, '#fdd835');
+    // Домофон с зелёным светодиодом справа
+    px(23, 7, 2, 3, '#25303e');
+    px(23, 8, 1, 1, '#4cd964');
+    // Ступенька
+    px(2, 12, 22, 1, '#8ea0b5');
+  });
+}
+
 function ensureSprites(scene: Phaser.Scene) {
   renderSpriteSheet(scene, HERO_FRAMES, SPRITE_PALETTE, 'hero-sheet', 2);
   if (!scene.anims.exists('hero-walk')) {
@@ -1381,6 +1643,7 @@ function ensureSprites(scene: Phaser.Scene) {
   }
   KEYS.forEach(k => renderPixelArt(scene, SCRAP_SPRITES[k], SPRITE_PALETTE, `scrap-${k}`, 2));
   HEAVY_SPRITES.forEach((m, i) => renderPixelArt(scene, m, SPRITE_PALETTE, `heavy-${i}`, 2));
+  renderBuildingSprites(scene);
   // 14: зелёный, 15: голубой, 16: красный, 17: светлое дерево
   const palette = [...SPRITE_PALETTE, 0x2e7d32, 0x81d4fa, 0xc62828, 0xa1887f];
   Object.entries(ART).forEach(([key, [w, h, spec]]) => renderPixelArt(scene, artMatrix(w, h, spec), palette, key, 2));
@@ -1722,9 +1985,10 @@ class Main extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, this.W, this.H);
     this.buildSprites();
     this.drawCity();
-    // пункт приёма
-    this.add.rectangle(DEPOT.x, DEPOT.y - 60, 160, 16, 0xfdd835).setDepth(2);
-    this.add.text(DEPOT.x, DEPOT.y, 'ПРИЁМ\nМЕТАЛЛА', { fontSize: '18px', align: 'center', color: '#fff' }).setOrigin(0.5).setDepth(3);
+    // пункт приёма (вывеска на правой панели спрайта depot)
+    this.add.text(DEPOT.x + 38, DEPOT.y - 11, 'ПРИЁМ\nМЕТАЛЛА', {
+      fontSize: '10px', fontStyle: 'bold', align: 'center', color: '#f1f5f9', stroke: '#121820', strokeThickness: 3,
+    }).setOrigin(0.5).setDepth(3.2);
     audio.bindUnlock();
     this.input.once('pointerdown', () => audio.init());
     this.input.keyboard!.once('keydown', () => audio.init());
@@ -5158,11 +5422,15 @@ class Main extends Phaser.Scene {
         }
       }
 
-      this.solids.filter(s => s.x < this.W && s.y < CITY_AREA_H).forEach(s => {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.fillRect(s.x + 2, s.y + 2, s.width - 4, s.height - 4);
-        ctx.fillStyle = 'rgba(207, 216, 227, 0.95)';
-        ctx.fillRect(s.x + 2, s.bottom - 6, s.width - 4, 4);
+      this.solids.filter(s => s.x < this.W && s.y < CITY_AREA_H && s.width >= 48 && s.height >= 48).forEach(s => {
+        const facadeH = Math.min(s.height - 20, Math.max(28, Math.round(s.height * 0.36)));
+        const roofH = Math.max(12, s.height - facadeH);
+        // Снег только на крыше, фасад и светящиеся окна остаются открытыми (как на референсе)
+        ctx.fillStyle = 'rgba(244, 249, 255, 0.94)';
+        ctx.fillRect(s.x + 2, s.y + 2, s.width - 4, roofH - 2);
+        // Голубоватая тень снежного козырька по краю крыши
+        ctx.fillStyle = 'rgba(186, 204, 224, 0.95)';
+        ctx.fillRect(s.x + 2, s.y + roofH - 4, s.width - 4, 4);
       });
 
       // пруд не заметаем: в него нельзя зайти
@@ -5439,7 +5707,7 @@ class Main extends Phaser.Scene {
       }));
     }
 
-    const palette = [0x8d6e63, 0x607d8b, 0x7e57c2, 0xa1887f, 0x5c6bc0, 0x78909c, 0xb0715a];
+    const palette = [0x5c6b7c, 0x677789, 0x766764, 0x546375, 0x7c635d, 0x617282, 0x6d737f];
     const rng = new Phaser.Math.RandomDataGenerator(['city-1']);
     colsX.forEach(([x0, x1], ci) => rowsY.forEach(([y0, y1], ri) => {
       if (x1 - x0 < 60 || y1 - y0 < 60) {
@@ -5450,7 +5718,7 @@ class Main extends Phaser.Scene {
       const ix = x0 + 10, iy = y0 + 10, iw = x1 - x0 - 20, ih = y1 - y0 - 20;
       if (ci === 2 && ri === 2) { if (ctx) { ctx.fillStyle = '#6d6d6d'; ctx.fillRect(ix, iy, iw, ih); } return; }
       if (ci === 1 && ri === 2) {
-        this.drawBuildingCanvas(ctx, addSolids, ix + 20, iy + 20, iw - 40, ih - 50, 0xb23a48, rng);
+        this.drawBuildingCanvas(ctx, addSolids, ix + 20, iy + 20, iw - 40, ih - 50, 0x8d4c54, rng, 'home');
         return;
       }
       if (ci === 8 && (ri === 1 || ri === 2 || ri === 3)) {
@@ -5543,9 +5811,9 @@ class Main extends Phaser.Scene {
       if (addSolids) this.addCitySolid(new Phaser.Geom.Rectangle(x0, fr.y - 4, x1 - x0, 10));
     });
     // цеха завода
-    this.drawBuildingCanvas(ctx, addSolids, fr.x + 36, fr.y + 90, 240, 260, 0x455a64, rng);
-    this.drawBuildingCanvas(ctx, addSolids, fr.x + fr.w - 250, fr.y + 90, 210, 220, 0x607d8b, rng);
-    this.drawBuildingCanvas(ctx, addSolids, fr.x + 36, fr.y + fr.h - 260, 220, 210, 0x546e7a, rng);
+    this.drawBuildingCanvas(ctx, addSolids, fr.x + 36, fr.y + 90, 240, 260, 0x4b5c6b, rng, 'factory');
+    this.drawBuildingCanvas(ctx, addSolids, fr.x + fr.w - 250, fr.y + 90, 210, 220, 0x586b7c, rng, 'factory');
+    this.drawBuildingCanvas(ctx, addSolids, fr.x + 36, fr.y + fr.h - 260, 220, 210, 0x506273, rng, 'factory');
 
     if (ctx) {
       ctx.fillStyle = '#4f8a3f'; ctx.fillRect(pr.x, pr.y, pr.w, pr.h);
@@ -5594,28 +5862,244 @@ class Main extends Phaser.Scene {
     }
   }
 
-  drawBuildingCanvas(ctx: CanvasRenderingContext2D | null, addSolids: boolean, x: number, y: number, w: number, h: number, color: number, rng: Phaser.Math.RandomDataGenerator) {
+  drawBuildingCanvas(
+    ctx: CanvasRenderingContext2D | null,
+    addSolids: boolean,
+    rawX: number,
+    rawY: number,
+    rawW: number,
+    rawH: number,
+    color: number,
+    rng: Phaser.Math.RandomDataGenerator,
+    kind: 'city' | 'home' | 'factory' = 'city'
+  ) {
+    // Привязываем к сетке 2px для чёткого пиксель-арта
+    const snap = (v: number) => Math.round(v / 2) * 2;
+    const x = snap(rawX), y = snap(rawY), w = Math.max(48, snap(rawW)), h = Math.max(56, snap(rawH));
     if (addSolids) this.addCitySolid(new Phaser.Geom.Rectangle(x, y, w, h));
-    const n = 1 + Math.floor(rng.frac() * 3);
-    const ac: [number, number][] = [];
-    for (let i = 0; i < n; i++) {
-      ac.push([x + 14 + rng.frac() * Math.max(1, w - 50), y + 14 + rng.frac() * Math.max(1, h - 50)]);
+
+    const facadeH = snap(Math.min(h - 24, Math.max(32, Math.min(62, h * 0.36))));
+    const roofH = h - facadeH;
+
+    // Детерминированные параметры крыши и окон (вызываем rng всегда, даже без ctx)
+    const propCount = Math.min(4, 1 + Math.floor(rng.frac() * 3));
+    const props: { kind: number; px: number; py: number }[] = [];
+    for (let i = 0; i < propCount; i++) {
+      const pKind = Math.floor(rng.frac() * 3); // 0: AC, 1: vent, 2: hatch/skylight
+      const maxX = Math.max(2, w - 44);
+      const maxY = Math.max(2, roofH - 32);
+      props.push({
+        kind: pKind,
+        px: snap(x + 12 + rng.frac() * maxX),
+        py: snap(y + 10 + rng.frac() * maxY),
+      });
     }
-    const hasRim = rng.frac() < 0.4;
+    const winStep = 22;
+    const winCols = Math.max(2, Math.floor((w - 20) / winStep));
+    const winRows = facadeH >= 48 ? 2 : 1;
+    const litFlags: boolean[] = [];
+    for (let i = 0; i < winCols * winRows; i++) litFlags.push(rng.frac() < (kind === 'home' ? 0.55 : 0.42));
+    const hasSideDoor = kind === 'city' && w >= 110 && rng.frac() < 0.55;
+    const doorCol = Math.floor(rng.frac() * winCols);
     if (!ctx) return;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x + 6, y + 6, w, h);
-    ctx.fillStyle = cssHex(Phaser.Display.Color.ValueToColor(color).darken(25).color); ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = cssHex(color); ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
-    ctx.fillStyle = '#263238';
-    for (let i = 14; i < w - 14; i += 18) ctx.fillRect(x + i, y + h - 5, 8, 4);
-    ac.forEach(([rx, ry]) => {
-      ctx.fillStyle = '#b0bec5'; ctx.fillRect(rx, ry, 20, 16);
-      ctx.fillStyle = '#546e7a'; ctx.beginPath(); ctx.arc(rx + 10, ry + 8, 5, 0, Math.PI * 2); ctx.fill();
+    const baseCol = Phaser.Display.Color.ValueToColor(color);
+    const roofCol = cssHex(baseCol.clone().lighten(12).color);
+    const roofDark = cssHex(baseCol.clone().darken(14).color);
+    const parapetCol = cssHex(baseCol.clone().darken(22).color);
+    const parapetHi = cssHex(baseCol.clone().lighten(24).color);
+    const wallCol = cssHex(baseCol.clone().darken(10).color);
+    const wallSeam = cssHex(baseCol.clone().darken(22).color);
+    const wallHi = cssHex(baseCol.clone().lighten(6).color);
+    const outline = '#18202c';
+
+    // 1. Падающая пиксельная тень на землю
+    ctx.fillStyle = 'rgba(12, 18, 28, 0.36)';
+    ctx.fillRect(x + 6, y + 6, w, h);
+
+    // 2. Внешний 2px тёмный пиксель-контур всего здания
+    ctx.fillStyle = outline;
+    ctx.fillRect(x, y, w, h);
+
+    // 3. Крыша (верхняя часть 3/4)
+    ctx.fillStyle = parapetCol;
+    ctx.fillRect(x + 2, y + 2, w - 4, roofH - 2);
+    // Светлая фаска парапета сверху и слева
+    ctx.fillStyle = parapetHi;
+    ctx.fillRect(x + 4, y + 4, w - 8, 2);
+    ctx.fillRect(x + 4, y + 4, 2, roofH - 8);
+    // Внутреннее полотно крыши
+    ctx.fillStyle = roofCol;
+    ctx.fillRect(x + 6, y + 6, w - 12, Math.max(4, roofH - 10));
+    // Тень от парапета внутри крыши
+    ctx.fillStyle = roofDark;
+    ctx.fillRect(x + 6, y + 6, w - 12, 2);
+    ctx.fillRect(x + 6, y + 6, 2, Math.max(4, roofH - 10));
+    // Швы покрытия крыши
+    ctx.fillStyle = 'rgba(24, 32, 44, 0.16)';
+    for (let sy = y + 18; sy < y + roofH - 6; sy += 16) {
+      ctx.fillRect(x + 8, sy, w - 16, 2);
+    }
+    if (kind === 'factory') {
+      // Промышленные рёбра крыши
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      for (let sx = x + 16; sx < x + w - 14; sx += 18) {
+        ctx.fillRect(sx, y + 8, 2, Math.max(4, roofH - 14));
+      }
+    }
+
+    // 4. Пиксельные объекты на крыше (кондиционеры, вентиляция, люки)
+    props.forEach(({ kind: pk, px, py }) => {
+      if (py + 18 >= y + roofH - 4 || px + 24 >= x + w - 6) return;
+      if (pk === 0) {
+        // Кондиционер (как на референсе слева)
+        ctx.fillStyle = 'rgba(12,18,28,0.35)';
+        ctx.fillRect(px + 2, py + 2, 22, 16);
+        ctx.fillStyle = outline;
+        ctx.fillRect(px, py, 22, 16);
+        ctx.fillStyle = '#aebbc9';
+        ctx.fillRect(px + 2, py + 2, 18, 6);
+        ctx.fillStyle = '#758699';
+        ctx.fillRect(px + 2, py + 8, 18, 6);
+        ctx.fillStyle = '#25313e';
+        ctx.fillRect(px + 4, py + 4, 8, 8);
+        ctx.fillStyle = '#4e6073';
+        ctx.fillRect(px + 6, py + 6, 4, 4);
+        ctx.fillStyle = '#334150';
+        ctx.fillRect(px + 14, py + 4, 4, 2);
+        ctx.fillRect(px + 14, py + 8, 4, 2);
+      } else if (pk === 1) {
+        // Вентиляционный короб с решёткой
+        ctx.fillStyle = 'rgba(12,18,28,0.32)';
+        ctx.fillRect(px + 2, py + 2, 18, 14);
+        ctx.fillStyle = outline;
+        ctx.fillRect(px, py, 18, 14);
+        ctx.fillStyle = '#7c8da0';
+        ctx.fillRect(px + 2, py + 2, 14, 4);
+        ctx.fillStyle = '#49586a';
+        ctx.fillRect(px + 2, py + 6, 14, 6);
+        ctx.fillStyle = '#222c38';
+        ctx.fillRect(px + 4, py + 8, 10, 2);
+        ctx.fillRect(px + 4, py + 4, 10, 2);
+      } else {
+        // Люк / световой фонарь
+        ctx.fillStyle = outline;
+        ctx.fillRect(px, py, 20, 12);
+        ctx.fillStyle = '#607387';
+        ctx.fillRect(px + 2, py + 2, 16, 8);
+        ctx.fillStyle = '#334861';
+        ctx.fillRect(px + 4, py + 4, 12, 4);
+        ctx.fillStyle = '#7ca3c7';
+        ctx.fillRect(px + 4, py + 4, 4, 2);
+      }
     });
-    if (hasRim) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2;
-      ctx.strokeRect(x + 10, y + 10, w - 20, h - 20);
+
+    // 5. Карниз (переход крыша -> фасад)
+    const fy = y + roofH;
+    ctx.fillStyle = outline;
+    ctx.fillRect(x, fy - 2, w, 2);
+    ctx.fillStyle = parapetHi;
+    ctx.fillRect(x + 2, fy - 4, w - 4, 2);
+
+    // 6. Фасад (нижняя вертикальная стена)
+    ctx.fillStyle = wallCol;
+    ctx.fillRect(x + 2, fy, w - 4, facadeH - 2);
+    // Тень под карнизом
+    ctx.fillStyle = 'rgba(16, 22, 32, 0.45)';
+    ctx.fillRect(x + 2, fy, w - 4, 4);
+    // Вертикальные швы панелей / профлиста
+    ctx.fillStyle = wallSeam;
+    const panelStep = kind === 'factory' ? 8 : 22;
+    for (let sx = x + panelStep; sx < x + w - 4; sx += panelStep) {
+      ctx.fillRect(sx, fy + 2, 2, facadeH - 6);
+    }
+    if (kind === 'home') {
+      // Кирпичные горизонтальные ряды на Доме 7
+      ctx.fillStyle = wallHi;
+      for (let sy = fy + 8; sy < y + h - 8; sy += 10) {
+        ctx.fillRect(x + 4, sy, w - 8, 2);
+      }
+    }
+    // Тёмный каменный цоколь внизу
+    ctx.fillStyle = '#26313e';
+    ctx.fillRect(x + 2, y + h - 6, w - 4, 4);
+
+    // 7. Окна (тёплые светящиеся и тёмные стеклянные) + ворота цеха / дверь
+    const startX = snap(x + (w - (winCols * winStep - 6)) / 2);
+    const rowSpacing = winRows === 2 ? Math.floor((facadeH - 12) / 2) : 0;
+    const baseWinY = winRows === 2 ? fy + 6 : fy + Math.max(6, Math.floor((facadeH - 18) / 2));
+
+    for (let r = 0; r < winRows; r++) {
+      const wy = snap(baseWinY + r * rowSpacing);
+      for (let c = 0; c < winCols; c++) {
+        const wx = snap(startX + c * winStep);
+        // На Доме 7 внизу по центру оставляем место под спрайт входной двери
+        if (kind === 'home' && r === winRows - 1 && Math.abs(wx + 8 - (x + w / 2)) < 32) continue;
+        // На заводе внизу по центру рисуем грузовые ворота вместо окон
+        if (kind === 'factory' && r === winRows - 1 && Math.abs(wx + 8 - (x + w / 2)) < 34) continue;
+        // На обычном доме — входная дверь на первом этаже
+        if (hasSideDoor && r === winRows - 1 && c === doorCol) {
+          const dy = y + h - 20;
+          ctx.fillStyle = outline;
+          ctx.fillRect(wx, dy, 16, 18);
+          ctx.fillStyle = '#394657';
+          ctx.fillRect(wx + 2, dy + 2, 12, 14);
+          ctx.fillStyle = '#26313e';
+          ctx.fillRect(wx + 4, dy + 4, 8, 12);
+          ctx.fillStyle = '#ffd56b';
+          ctx.fillRect(wx + 6, dy + 4, 4, 4);
+          ctx.fillStyle = '#9aa8b8';
+          ctx.fillRect(wx - 2, dy - 2, 20, 2);
+          continue;
+        }
+        const lit = litFlags[r * winCols + c];
+        const ww = 16, wh = 14;
+        if (wy + wh > y + h - 6) continue;
+        // Рама
+        ctx.fillStyle = outline;
+        ctx.fillRect(wx, wy, ww, wh);
+        // Стекло
+        if (lit) {
+          ctx.fillStyle = '#ffdf73';
+          ctx.fillRect(wx + 2, wy + 2, ww - 4, 6);
+          ctx.fillStyle = '#f2a134';
+          ctx.fillRect(wx + 2, wy + 8, ww - 4, 4);
+          ctx.fillStyle = '#fff6c4';
+          ctx.fillRect(wx + 2, wy + 2, 4, 2);
+        } else {
+          ctx.fillStyle = '#283647';
+          ctx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
+          ctx.fillStyle = '#4e6785';
+          ctx.fillRect(wx + 4, wy + 4, 4, 2);
+          ctx.fillRect(wx + 6, wy + 6, 2, 2);
+        }
+        // Переплёт окна
+        ctx.fillStyle = '#24303e';
+        ctx.fillRect(wx + 7, wy + 2, 2, wh - 4);
+        ctx.fillRect(wx + 2, wy + 7, ww - 4, 2);
+        // Подоконник
+        ctx.fillStyle = '#8b9cb0';
+        ctx.fillRect(wx, wy + wh, ww, 2);
+      }
+    }
+
+    // Грузовые ворота цеха завода (с жёлто-чёрной полосой)
+    if (kind === 'factory' && w >= 120) {
+      const gw = 52, gh = Math.min(28, facadeH - 12);
+      const gx = snap(x + (w - gw) / 2), gy = y + h - gh - 2;
+      ctx.fillStyle = outline;
+      ctx.fillRect(gx - 2, gy - 2, gw + 4, gh + 2);
+      ctx.fillStyle = '#5c6d7e';
+      ctx.fillRect(gx, gy, gw, gh);
+      ctx.fillStyle = '#3c4a59';
+      for (let sy = gy + 4; sy < gy + gh; sy += 4) ctx.fillRect(gx + 2, sy, gw - 4, 2);
+      // Жёлто-чёрная предупреждающая полоса над воротами
+      for (let sx = gx; sx < gx + gw; sx += 8) {
+        ctx.fillStyle = '#fdd835';
+        ctx.fillRect(sx, gy - 6, 4, 4);
+        ctx.fillStyle = '#1b222c';
+        ctx.fillRect(sx + 4, gy - 6, 4, 4);
+      }
     }
   }
 
