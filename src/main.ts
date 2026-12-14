@@ -5699,20 +5699,15 @@ class Main extends Phaser.Scene {
       ctx.fillRect(pr.x + 80, pr.y + 90, 44, pr.h - 180);
       ctx.fillRect(pr.x + pr.w - 124, pr.y + 90, 44, pr.h - 180);
       ctx.fillRect(pr.x + 80, pr.y + pr.h / 2 - 22, pr.w - 160, 44);
-      // Двор завода холодильников — умеренный зимний снег, дорога и жёлтая разметка остаются читаемыми
-      ctx.fillStyle = 'rgba(218, 230, 245, 0.55)';
-      ctx.fillRect(fr.x, fr.y, fr.w, fr.h);
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = '#000';
-      ctx.fillRect(564, fr.y, 72, fr.h - 140);
-      ctx.fillRect(fr.x + 120, fr.y + 424, fr.w - 240, 52);
-      ctx.globalCompositeOperation = 'source-over';
+      // Двор завода холодильников — полностью очищаем от сплошного снега (бетон, разметка, паллеты и конвейеры остаются чёткими; снег будет только на крышах цехов)
+      ctx.clearRect(fr.x, fr.y, fr.w, fr.h);
 
       // 4. Пиксельные складки и сугробы на снегу (ступенчатые прямоугольники вместо мутных овалов)
       for (let i = 0; i < 420; i++) {
         const sx = snap(rng.frac() * this.W), sy = snap(rng.frac() * this.H);
         const inBlock = COLS.some(([x0, x1]) => sx >= x0 + 8 && sx <= x1 - 36) && ROWS.some(([y0, y1]) => sy >= y0 + 8 && sy <= y1 - 16);
-        const inSouth = sy > CITY_AREA_H + rw / 2 + 12;
+        const inFactory = sx >= fr.x - 24 && sx <= fr.x + fr.w + 24 && sy >= fr.y - 16 && sy <= fr.y + fr.h + 16;
+        const inSouth = sy > CITY_AREA_H + rw / 2 + 12 && !inFactory;
         if (inBlock || inSouth) {
           const dw = snap(14 + rng.frac() * 28);
           const dh = snap(4 + rng.frac() * 6);
