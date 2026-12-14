@@ -100,7 +100,7 @@ function renderPixelArt(scene: Phaser.Scene, pixels: number[][], palette: (numbe
       ctx.fillRect(x * scale, y * scale, scale, scale);
     }
   }
-  scene.textures.addCanvas(key, canvas);
+  scene.textures.addCanvas(key, canvas)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
 }
 
 function renderSpriteSheet(scene: Phaser.Scene, frames: number[][][], palette: (number | null)[], key: string, scale = 2) {
@@ -975,10 +975,25 @@ const audio = {
   seqTimer: null as number | null,
   seqStep: 0,
   visBound: false,
+  unlockBound: false,
   lastStepAt: 0,
   lastMagnetAt: 0,
   lastSparkAt: 0,
   lastTickAt: 0,
+  lastPickupAt: 0,
+  lastDetectorAt: 0,
+
+  bindUnlock() {
+    if (this.unlockBound) return;
+    this.unlockBound = true;
+    const unlock = () => {
+      this.init();
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+    };
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+  },
 
   init() {
     if (!this.ctx) {
@@ -1238,6 +1253,9 @@ const audio = {
   },
 
   pickup(m: MetalKey) {
+    const now = performance.now();
+    if (m !== 'rare' && now - this.lastPickupAt < 45) return;
+    this.lastPickupAt = now;
     const jitter = 0.96 + Math.random() * 0.08;
     const base = ({ iron: 520, alu: 760, copper: 640, rare: 1100 }[m]) * jitter;
     this.tone(base, 0, 0.12, 'triangle', 0.18, base * 0.6);
@@ -1327,6 +1345,9 @@ const audio = {
     this.noise(0.12, 2600, 0.06, 'highpass', 0.04);
   },
   detectorPing() {
+    const now = performance.now();
+    if (now - this.lastDetectorAt < 220) return;
+    this.lastDetectorAt = now;
     this.tone(1480, 0, 0.07, 'sine', 0.065);
     this.tone(1960, 0.06, 0.08, 'sine', 0.055);
   },
@@ -1678,6 +1699,7 @@ class Main extends Phaser.Scene {
     // пункт приёма
     this.add.rectangle(DEPOT.x, DEPOT.y - 60, 160, 16, 0xfdd835).setDepth(2);
     this.add.text(DEPOT.x, DEPOT.y, 'ПРИЁМ\nМЕТАЛЛА', { fontSize: '18px', align: 'center', color: '#fff' }).setOrigin(0.5).setDepth(3);
+    audio.bindUnlock();
     this.input.once('pointerdown', () => audio.init());
     this.input.keyboard!.once('keydown', () => audio.init());
 
@@ -3753,6 +3775,7 @@ class Main extends Phaser.Scene {
   benchSparkAcc = 0;
   heroStepX = 0;
   heroStepY = 0;
+  pendingHudPops = new Set<string>();
 
   buildFeel() {
     renderPixelArt(this, artMatrix(3, 5, '-7,0,0,3,5'), SPRITE_PALETTE, 'step', 2);
@@ -3861,11 +3884,20 @@ class Main extends Phaser.Scene {
 
   popHud(selector: string) {
     if (!state.vfx) return;
-    const el = document.querySelector<HTMLElement>(selector);
-    if (!el) return;
-    el.classList.remove('hud-pop');
-    void el.offsetWidth;
-    el.classList.add('hud-pop');
+    this.pendingHudPops.add(selector);
+  }
+
+  flushHudPops() {
+    if (!this.pendingHudPops.size) return;
+    if (!state.vfx) { this.pendingHudPops.clear(); return; }
+    this.pendingHudPops.forEach(selector => {
+      const el = document.querySelector<HTMLElement>(selector);
+      if (!el) return;
+      el.classList.remove('hud-pop');
+      void el.offsetWidth;
+      el.classList.add('hud-pop');
+    });
+    this.pendingHudPops.clear();
   }
 
   clearVfx() {
@@ -3900,13 +3932,14 @@ class Main extends Phaser.Scene {
       if (this.benchSparkAcc >= interval) {
         this.benchSparkAcc = 0;
         let anyWorking = false;
+        const k = this.flatG?.scaleX || 1;
         for (let i = 0; i < state.benches.length; i++) {
           const b = state.benches[i];
           const pos = this.benchPos[i];
-          if (b.job && pos) {
+          if (b.job && b.job.remainingMs > 0 && pos) {
             anyWorking = true;
             const col = Math.random() < 0.5 ? 0xffd54f : 0xff8f00;
-            this.spawnBurst(pos.x + (Math.random() - 0.5) * 16, pos.y - 6, col, 3, 55, 190);
+            this.spawnBurst(FLAT.x + pos.x * k + (Math.random() - 0.5) * 16 * k, FLAT.y + pos.y * k - 6 * k, col, 3, 55, 190);
           }
         }
         if (anyWorking) audio.benchSpark();
@@ -5732,6 +5765,7 @@ class Main extends Phaser.Scene {
     }
     if (!this.caseSpinning) this.updateFullSignal();
     this.drawLevel();
+    this.flushHudPops();
     this.updateFeel(safeDt);
     if (this.frame % 12 === 0) {
       const nightness = this.nightAmount();
@@ -5744,7 +5778,7 @@ class Main extends Phaser.Scene {
       audio.setAmbient({
         rain: inCityActive && this.activeEvent === 'rain',
         night: inCityActive && nightness > 0.45,
-        bench: this.place === 'flat' && !this.pauseOpen && !this.settingsOpen && state.benches.some(b => b.job !== null),
+        bench: this.place === 'flat' && !this.pauseOpen && !this.settingsOpen && state.benches.some(b => b.job !== null && b.job.remainingMs > 0),
       });
     }
   }
