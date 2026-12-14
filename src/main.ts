@@ -1515,6 +1515,11 @@ function injectUiStyles() {
       .dock-btn.tree{border-color:#9c27b0;background:rgba(74,20,140,0.92)}
       .dock-btn.act{border-color:#66bb6a;background:rgba(46,125,50,0.95);font-size:14px;padding:10px 14px}
       .dock-badge{position:absolute;top:-5px;right:-5px;background:#fdd835;color:#111;font-size:10px;font-weight:900;min-width:16px;height:16px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px}
+      @keyframes hudPop{0%{transform:scale(1)}40%{transform:scale(1.09);filter:brightness(1.22)}100%{transform:scale(1)}}
+      @keyframes lvlPop{0%{transform:translateX(-50%) scale(1)}40%{transform:translateX(-50%) scale(1.07);filter:brightness(1.25)}100%{transform:translateX(-50%) scale(1)}}
+      .hud-pop{animation:hudPop .2s ease-out}
+      .lvl-bar.hud-pop{animation:lvlPop .24s ease-out}
+      .dock-btn:active,.shop-toggle:active,.shop-row.can:active,.inv button:active:not(:disabled),.set-btn:active{transform:scale(0.97)}
       @media (max-width:480px){.hud-bar{padding:4px 6px;gap:4px}.hud-pill{font-size:11px;padding:2px 6px}.hud-bag{font-size:11px;padding:2px 6px}.hud-bag-bar{width:34px}.shop-list{width:min(250px,calc(100vw - 16px))}.dock{bottom:38px}.dock-btn{padding:7px 10px;font-size:12px}.lvl-bar{bottom:6px;padding:3px 8px}.lvl-txt{font-size:11px}}
       .set-row{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#242f38;border:1px solid #37474f;border-radius:6px;padding:10px 12px;flex-wrap:wrap}
       .set-row-info{display:flex;flex-direction:column;gap:2px}
@@ -2359,6 +2364,7 @@ class Main extends Phaser.Scene {
   enterFlat() {
     this.cameras.main.setVisible(true);
     this.place = 'flat';
+    this.clearVfx();
     this.homeEl.style.display = 'none';
     this.input.enabled = true;
     this.cameras.main.removeBounds();
@@ -2411,6 +2417,7 @@ class Main extends Phaser.Scene {
     this.cancelPlacing();
     this.closeBuildMenu();
     this.place = 'city';
+    this.clearVfx();
     this.floor = 1;
     this.applySnow();
     this.homeEl.style.display = 'none';
@@ -2427,6 +2434,7 @@ class Main extends Phaser.Scene {
       this.hero.setPosition(HOUSE_DOOR.x, HOUSE_DOOR.y + 45).setScale(1);
     }
     this.place = place;
+    this.clearVfx();
     this.cameras.main.setVisible(false);
     this.layoutUI();
     this.applySnow();
@@ -3683,6 +3691,13 @@ class Main extends Phaser.Scene {
   stepX = 0;
   stepY = 0;
   glow!: Phaser.GameObjects.Container;
+  vfxPool: { img: Phaser.GameObjects.Image; vx: number; vy: number; life: number; maxLife: number; gravity: number }[] = [];
+  vfxNext = 0;
+  ringPool: Phaser.GameObjects.Image[] = [];
+  ringNext = 0;
+  benchSparkAcc = 0;
+  heroStepX = 0;
+  heroStepY = 0;
 
   buildFeel() {
     renderPixelArt(this, artMatrix(3, 5, '-7,0,0,3,5'), SPRITE_PALETTE, 'step', 2);
@@ -3708,15 +3723,153 @@ class Main extends Phaser.Scene {
     VX.forEach(x => HY.forEach(y => lights.push([x, y, 1.3])));
     this.glow = this.add.container(0, 0, lights.map(([x, y, k]) =>
       this.add.image(x, y, 'glow').setScale(k).setBlendMode(Phaser.BlendModes.ADD))).setDepth(71).setVisible(false);
+    this.buildVfx();
   }
 
-  floatText(x: number, y: number, msg: string, color = '#fff') {
+  buildVfx() {
+    if (!this.textures.exists('px-dot')) {
+      renderPixelArt(this, [[1, 1, 1], [1, 1, 1], [1, 1, 1]], [0, 0xffffff], 'px-dot', 1);
+    }
+    if (!this.textures.exists('px-ring')) {
+      const sz = 24, r = 10.5;
+      const mat = Array.from({ length: sz }, (_, y) =>
+        Array.from({ length: sz }, (_, x) => {
+          const d = Math.hypot(x - (sz - 1) / 2, y - (sz - 1) / 2);
+          return Math.abs(d - r) < 0.85 ? 1 : 0;
+        })
+      );
+      renderPixelArt(this, mat, [0, 0xffffff], 'px-ring', 2);
+    }
+    this.vfxPool = [];
+    for (let i = 0; i < 48; i++) {
+      const img = this.add.image(0, 0, 'px-dot').setDepth(74).setVisible(false);
+      this.vfxPool.push({ img, vx: 0, vy: 0, life: 0, maxLife: 1, gravity: 0 });
+    }
+    this.ringPool = [];
+    for (let i = 0; i < 6; i++) {
+      this.ringPool.push(this.add.image(0, 0, 'px-ring').setDepth(73).setVisible(false));
+    }
+  }
+
+  spawnBurst(x: number, y: number, color: number, count = 7, speed = 75, gravity = 140) {
+    if (!state.vfx || !this.vfxPool.length) return;
+    const n = state.ecoMode ? Math.max(2, Math.floor(count / 2)) : count;
+    for (let i = 0; i < n; i++) {
+      const p = this.vfxPool[this.vfxNext];
+      this.vfxNext = (this.vfxNext + 1) % this.vfxPool.length;
+      const a = Math.random() * Math.PI * 2;
+      const sp = speed * (0.45 + Math.random() * 0.75);
+      p.vx = Math.cos(a) * sp;
+      p.vy = Math.sin(a) * sp - 28;
+      p.gravity = gravity;
+      p.maxLife = 260 + Math.random() * 240;
+      p.life = p.maxLife;
+      p.img.setPosition(x, y).setTint(color).setAlpha(1).setScale(1 + (Math.random() < 0.35 ? 0.5 : 0)).setVisible(true);
+    }
+  }
+
+  spawnPulseRing(x: number, y: number, color: number, maxScale = 1.6, duration = 340) {
+    if (!state.vfx || !this.ringPool.length) return;
+    const ring = this.ringPool[this.ringNext];
+    this.ringNext = (this.ringNext + 1) % this.ringPool.length;
+    this.tweens.killTweensOf(ring);
+    ring.setPosition(x, y).setTint(color).setScale(0.25).setAlpha(0.85).setVisible(true);
+    this.tweens.add({
+      targets: ring,
+      scale: maxScale,
+      alpha: 0,
+      duration,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.setVisible(false),
+    });
+  }
+
+  bounceHero(intensity = 0.12) {
+    if (!state.vfx || !this.hero) return;
+    const base = this.place === 'flat' && this.flatG ? this.flatG.scaleX : 1;
+    this.tweens.killTweensOf(this.hero);
+    this.hero.setScale(base * (1 + intensity), base * (1 - intensity * 0.75));
+    this.tweens.add({
+      targets: this.hero,
+      scaleX: base,
+      scaleY: base,
+      duration: 140,
+      ease: 'Back.easeOut',
+    });
+  }
+
+  softShake(duration: number, intensity: number) {
+    if (!state.vfx) return;
+    const k = state.ecoMode ? 0.6 : 1;
+    this.cameras.main.shake(duration, intensity * k);
+  }
+
+  popHud(selector: string) {
+    if (!state.vfx) return;
+    const el = document.querySelector<HTMLElement>(selector);
+    if (!el) return;
+    el.classList.remove('hud-pop');
+    void el.offsetWidth;
+    el.classList.add('hud-pop');
+  }
+
+  clearVfx() {
+    for (let i = 0; i < this.vfxPool.length; i++) {
+      this.vfxPool[i].life = 0;
+      this.vfxPool[i].img.setVisible(false);
+    }
+    for (let i = 0; i < this.ringPool.length; i++) {
+      this.tweens.killTweensOf(this.ringPool[i]);
+      this.ringPool[i].setVisible(false);
+    }
+  }
+
+  updateVfx(dt: number) {
+    const sec = dt / 1000;
+    for (let i = 0; i < this.vfxPool.length; i++) {
+      const p = this.vfxPool[i];
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.img.setVisible(false);
+        continue;
+      }
+      p.vy += p.gravity * sec;
+      p.img.x += p.vx * sec;
+      p.img.y += p.vy * sec;
+      p.img.setAlpha(Math.min(1, p.life / (p.maxLife * 0.65)));
+    }
+    if (this.place === 'flat' && state.vfx && !this.pauseOpen && !this.settingsOpen) {
+      this.benchSparkAcc += dt;
+      const interval = state.ecoMode ? 520 : 280;
+      if (this.benchSparkAcc >= interval) {
+        this.benchSparkAcc = 0;
+        let anyWorking = false;
+        for (let i = 0; i < state.benches.length; i++) {
+          const b = state.benches[i];
+          const pos = this.benchPos[i];
+          if (b.job && pos) {
+            anyWorking = true;
+            const col = Math.random() < 0.5 ? 0xffd54f : 0xff8f00;
+            this.spawnBurst(pos.x + (Math.random() - 0.5) * 16, pos.y - 6, col, 3, 55, 190);
+          }
+        }
+        if (anyWorking) audio.benchSpark();
+      }
+    }
+  }
+
+  floatText(x: number, y: number, msg: string, color = '#fff', big = false) {
     const t = this.floats[this.floatNext];
     if (!t) return;
     this.floatNext = (this.floatNext + 1) % this.floats.length;
     this.tweens.killTweensOf(t);
-    t.setText(msg).setColor(color).setPosition(x, y).setAlpha(1).setVisible(true);
-    this.tweens.add({ targets: t, y: y - 32, alpha: 0, duration: 900, onComplete: () => t.setVisible(false) });
+    const targetScale = big ? 1.2 : 1;
+    t.setText(msg).setColor(color).setPosition(x, y).setAlpha(1).setScale(state.vfx ? 0.72 : targetScale).setVisible(true);
+    if (state.vfx) {
+      this.tweens.add({ targets: t, scale: targetScale * 1.08, duration: 110, ease: 'Back.easeOut', yoyo: false, onComplete: () => t.setScale(targetScale) });
+    }
+    this.tweens.add({ targets: t, y: y - (big ? 40 : 32), alpha: 0, duration: big ? 1050 : 900, onComplete: () => t.setVisible(false) });
   }
 
   cachedSight(p: Pile, x: number, y: number) {
@@ -3751,6 +3904,7 @@ class Main extends Phaser.Scene {
       this.hint.setVisible(false);
       this.hintLabelActive = '';
     }
+    this.updateVfx(dt);
     this.updateDockOnly();
   }
 
@@ -4782,6 +4936,7 @@ class Main extends Phaser.Scene {
     } else if (this.setTab === 'gfx') {
       addRow('Визуальные эффекты', 'Пиксельные частицы, искры станков и тряска камеры', toggleBtn(state.vfx, () => {
         state.vfx = !state.vfx;
+        if (!state.vfx) this.clearVfx();
         haptics.select();
         this.save();
       }));
