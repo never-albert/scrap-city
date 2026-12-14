@@ -958,17 +958,258 @@ const haptics = {
   },
 };
 
+type AudioMood = 'menu' | 'day' | 'night' | 'flat' | 'paused';
+
 const audio = {
   ctx: null as AudioContext | null,
+  masterGain: null as GainNode | null,
+  musicGain: null as GainNode | null,
+  sfxGain: null as GainNode | null,
+  musicFilter: null as BiquadFilterNode | null,
+  noiseBuf: null as AudioBuffer | null,
+  rainGain: null as GainNode | null,
+  nightGain: null as GainNode | null,
+  benchGain: null as GainNode | null,
+  mood: 'menu' as AudioMood,
+  ambient: { rain: false, night: false, bench: false },
+  seqTimer: null as number | null,
+  seqStep: 0,
+  visBound: false,
+  lastStepAt: 0,
+  lastMagnetAt: 0,
+  lastSparkAt: 0,
+  lastTickAt: 0,
+
   init() {
-    if (!this.ctx) this.ctx = new AudioContext();
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (!this.ctx) {
+      const c = new AudioContext();
+      this.ctx = c;
+      this.masterGain = c.createGain();
+      this.musicGain = c.createGain();
+      this.sfxGain = c.createGain();
+      this.musicFilter = c.createBiquadFilter();
+      this.musicFilter.type = 'lowpass';
+      this.musicFilter.frequency.value = 2400;
+      this.musicFilter.Q.value = 0.7;
+
+      this.musicFilter.connect(this.musicGain);
+      this.musicGain.connect(this.masterGain);
+      this.sfxGain.connect(this.masterGain);
+      this.masterGain.connect(c.destination);
+
+      // Кэшированный 2-секундный буфер мягкого (розового) шума для SFX и эмбиента
+      const len = c.sampleRate * 2;
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const data = buf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.950 * b2 + w * 0.048;
+        data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.18) * 1.4));
+      }
+      this.noiseBuf = buf;
+
+      // Слои эмбиента (дождь, ночь, станки)
+      const makeNoiseLoop = (type: BiquadFilterType, freq: number, q: number) => {
+        const src = c.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const flt = c.createBiquadFilter();
+        flt.type = type;
+        flt.frequency.value = freq;
+        flt.Q.value = q;
+        const g = c.createGain();
+        g.gain.value = 0;
+        src.connect(flt).connect(g).connect(this.sfxGain!);
+        src.start();
+        return g;
+      };
+      this.rainGain = makeNoiseLoop('bandpass', 1150, 0.75);
+      this.nightGain = makeNoiseLoop('lowpass', 220, 0.7);
+
+      const bOsc = c.createOscillator();
+      bOsc.type = 'sawtooth';
+      bOsc.frequency.value = 64;
+      const bFlt = c.createBiquadFilter();
+      bFlt.type = 'lowpass';
+      bFlt.frequency.value = 165;
+      this.benchGain = c.createGain();
+      this.benchGain.gain.value = 0;
+      bOsc.connect(bFlt).connect(this.benchGain).connect(this.sfxGain);
+      bOsc.start();
+
+      if (!this.visBound) {
+        this.visBound = true;
+        document.addEventListener('visibilitychange', () => {
+          if (!this.ctx) return;
+          if (document.hidden) void this.ctx.suspend();
+          else if (!state.muted) void this.ctx.resume();
+        });
+      }
+      this.startSequencer();
+    }
+    if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume();
+    this.syncVolumes();
+    this.applyMoodFilter();
+    this.applyAmbientGains();
   },
+
+  syncVolumes() {
+    const c = this.ctx;
+    if (!c || !this.masterGain || !this.musicGain || !this.sfxGain) return;
+    const t = c.currentTime;
+    const master = state.muted ? 0 : state.volume;
+    const pauseDim = this.mood === 'paused' ? 0.52 : 1;
+    this.masterGain.gain.setTargetAtTime(master, t, 0.04);
+    this.musicGain.gain.setTargetAtTime(state.musicVol * 0.42 * pauseDim, t, 0.08);
+    this.sfxGain.gain.setTargetAtTime(state.sfxVol, t, 0.04);
+  },
+
+  applyMoodFilter() {
+    const c = this.ctx;
+    if (!c || !this.musicFilter) return;
+    const freqMap: Record<AudioMood, number> = {
+      menu: 2300,
+      day: 3600,
+      night: 1750,
+      flat: 650,
+      paused: 450,
+    };
+    this.musicFilter.frequency.setTargetAtTime(freqMap[this.mood], c.currentTime, 0.25);
+  },
+
+  applyAmbientGains() {
+    const c = this.ctx;
+    if (!c || !this.rainGain || !this.nightGain || !this.benchGain) return;
+    const t = c.currentTime;
+    this.rainGain.gain.setTargetAtTime(this.ambient.rain ? 0.14 : 0, t, 0.35);
+    this.nightGain.gain.setTargetAtTime(this.ambient.night ? 0.055 : 0, t, 0.45);
+    this.benchGain.gain.setTargetAtTime(this.ambient.bench ? 0.045 : 0, t, 0.25);
+  },
+
+  setMood(mood: AudioMood) {
+    if (this.mood === mood) return;
+    this.mood = mood;
+    this.applyMoodFilter();
+    this.syncVolumes();
+  },
+
+  setAmbient(opts: { rain: boolean; night: boolean; bench: boolean }) {
+    if (
+      this.ambient.rain === opts.rain &&
+      this.ambient.night === opts.night &&
+      this.ambient.bench === opts.bench
+    ) return;
+    this.ambient = { ...opts };
+    this.applyAmbientGains();
+  },
+
+  musicTone(freq: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
+    const c = this.ctx;
+    if (!c || !this.musicFilter || c.state !== 'running') return;
+    const t = c.currentTime + delay;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g).connect(this.musicFilter);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  },
+
+  startSequencer() {
+    if (this.seqTimer !== null) return;
+    // 16-шаговый спокойный индустриальный lo-fi / чиптюн (~92 BPM, 162 мс/шаг)
+    const chordsDay = [
+      [261.63, 329.63, 392.0, 493.88], // Cmaj7
+      [220.0, 261.63, 329.63, 392.0],  // Am7
+      [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      [196.0, 246.94, 293.66, 329.63], // G6
+    ];
+    const chordsNight = [
+      [146.83, 220.0, 261.63, 329.63], // Dm9
+      [116.54, 174.61, 220.0, 293.66], // Bbmaj7
+      [196.0, 233.08, 293.66, 349.23], // Gm7
+      [164.81, 220.0, 246.94, 329.63], // A7sus4
+    ];
+    const chordsMenu = [
+      [220.0, 261.63, 329.63, 493.88], // Am9
+      [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      [146.83, 220.0, 261.63, 349.23], // Dm7
+      [164.81, 246.94, 293.66, 392.0], // Em7
+    ];
+    const leadDay = [523.25, 0, 659.25, 587.33, 0, 523.25, 0, 392.0, 440.0, 0, 523.25, 0, 587.33, 0, 493.88, 0];
+    const leadNight = [329.63, 0, 0, 293.66, 0, 261.63, 0, 0, 349.23, 0, 0, 329.63, 0, 220.0, 0, 0];
+    const leadMenu = [440.0, 0, 523.25, 0, 659.25, 0, 587.33, 0, 523.25, 0, 493.88, 0, 440.0, 0, 392.0, 0];
+
+    this.seqTimer = window.setInterval(() => {
+      const c = this.ctx;
+      if (!c || c.state !== 'running' || state.muted || state.volume <= 0) return;
+
+      const step = this.seqStep++;
+      const bar = Math.floor(step / 16) % 4;
+      const beat = step % 16;
+
+      // Редкие тихие ночные сверчки в эмбиенте
+      if (this.ambient.night && state.sfxVol > 0 && beat === 11 && Math.random() < 0.35) {
+        this.tone(4150, 0, 0.04, 'sine', 0.025);
+        this.tone(4250, 0.06, 0.04, 'sine', 0.02);
+      }
+
+      if (state.musicVol <= 0) return;
+
+      const chords = this.mood === 'menu' ? chordsMenu : this.mood === 'night' ? chordsNight : chordsDay;
+      const lead = this.mood === 'menu' ? leadMenu : this.mood === 'night' ? leadNight : leadDay;
+      const ch = chords[bar];
+
+      // Тёплый аккорд на первую долю такта
+      if (beat === 0) {
+        ch.forEach((f, idx) => this.musicTone(f, 1.9, 'sine', 0.065, idx * 0.02));
+      }
+      // Мягкий бас на 0, 6, 8, 14
+      if (beat === 0 || beat === 6 || beat === 8 || beat === 14) {
+        const bassFreq = ch[0] * (beat === 6 ? 0.75 : 0.5);
+        this.musicTone(bassFreq, 0.36, 'triangle', 0.11);
+      }
+      // Спокойная ведущая нота (чиптюн-плак через lowpass)
+      const note = lead[beat];
+      if (note > 0 && (bar % 2 === 0 || beat % 4 === 0)) {
+        this.musicTone(note, 0.24, 'triangle', this.mood === 'night' ? 0.045 : 0.06);
+      }
+      // Ненавязчивый перкуссионный грув (мягкий кик и щётка)
+      if (beat === 0 || beat === 10) {
+        const t = c.currentTime;
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(105, t);
+        o.frequency.exponentialRampToValueAtTime(38, t + 0.09);
+        g.gain.setValueAtTime(0.11, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        o.connect(g).connect(this.musicFilter!);
+        o.start(t); o.stop(t + 0.12);
+      } else if ((beat === 4 || beat === 12) && this.noiseBuf && this.mood !== 'night') {
+        const t = c.currentTime;
+        const src = c.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const flt = c.createBiquadFilter();
+        flt.type = 'highpass';
+        flt.frequency.value = 3200;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.032, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+        src.connect(flt).connect(g).connect(this.musicFilter!);
+        src.start(t, Math.random() * 1.5, 0.06);
+      }
+    }, 162);
+  },
+
   tone(freq: number, start: number, dur: number, type: OscillatorType, vol = 0.15, slideTo?: number) {
     const c = this.ctx;
-    const level = state.muted ? 0 : state.volume;
-    if (!c || level <= 0) return;
-    vol *= level;
+    if (!c || !this.sfxGain || state.muted || state.volume <= 0 || state.sfxVol <= 0) return;
     const t = c.currentTime + start;
     const o = c.createOscillator(), g = c.createGain();
     o.type = type;
@@ -976,17 +1217,124 @@ const audio = {
     if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(c.destination);
-    o.start(t); o.stop(t + dur);
+    o.connect(g).connect(this.sfxGain);
+    o.start(t); o.stop(t + dur + 0.01);
   },
+
+  noise(dur: number, freq: number, vol = 0.08, type: BiquadFilterType = 'bandpass', start = 0) {
+    const c = this.ctx;
+    if (!c || !this.sfxGain || !this.noiseBuf || state.muted || state.volume <= 0 || state.sfxVol <= 0) return;
+    const t = c.currentTime + start;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const flt = c.createBiquadFilter();
+    flt.type = type;
+    flt.frequency.value = freq;
+    const g = c.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(flt).connect(g).connect(this.sfxGain);
+    src.start(t, Math.random() * 1.4, dur + 0.02);
+  },
+
   pickup(m: MetalKey) {
-    const base = { iron: 520, alu: 760, copper: 640, rare: 1100 }[m];
+    const jitter = 0.96 + Math.random() * 0.08;
+    const base = ({ iron: 520, alu: 760, copper: 640, rare: 1100 }[m]) * jitter;
     this.tone(base, 0, 0.12, 'triangle', 0.18, base * 0.6);
     this.tone(base * 2.76, 0, 0.08, 'square', 0.06);
     if (m === 'rare') [1320, 1760, 2349].forEach((f, i) => this.tone(f, 0.06 + i * 0.07, 0.18, 'sine', 0.12));
   },
-  sell() {
-    [988, 1319].forEach((f, i) => this.tone(f, i * 0.09, 0.3, 'square', 0.08));
+  pickupHeavy() {
+    this.tone(150, 0, 0.16, 'triangle', 0.22, 65);
+    this.noise(0.09, 360, 0.12, 'lowpass');
+  },
+  sell(big = false) {
+    [988, 1319].forEach((f, i) => this.tone(f, i * 0.09, 0.28, 'square', 0.075));
+    if (big) [1568, 1976].forEach((f, i) => this.tone(f, 0.18 + i * 0.08, 0.26, 'triangle', 0.11));
+  },
+  step(surface: 'road' | 'snow' | 'rain' | 'flat') {
+    const now = performance.now();
+    if (now - this.lastStepAt < 185) return;
+    this.lastStepAt = now;
+    if (surface === 'snow') this.noise(0.055, 1900, 0.045, 'bandpass');
+    else if (surface === 'rain') this.noise(0.05, 2400, 0.05, 'bandpass');
+    else if (surface === 'flat') this.tone(140 + Math.random() * 25, 0, 0.04, 'sine', 0.035, 85);
+    else this.noise(0.038, 900 + Math.random() * 200, 0.038, 'lowpass');
+  },
+  buy() {
+    this.tone(660, 0, 0.08, 'triangle', 0.12);
+    this.tone(990, 0.07, 0.14, 'triangle', 0.13);
+  },
+  error() {
+    this.tone(210, 0, 0.12, 'sawtooth', 0.09, 150);
+    this.tone(160, 0.1, 0.14, 'sawtooth', 0.08, 120);
+  },
+  click() {
+    this.tone(820, 0, 0.03, 'sine', 0.05, 620);
+  },
+  lockTick() {
+    const now = performance.now();
+    if (now - this.lastTickAt < 45) return;
+    this.lastTickAt = now;
+    this.tone(1200, 0, 0.025, 'square', 0.04);
+  },
+  lockHit() {
+    this.tone(740, 0, 0.08, 'triangle', 0.14);
+    this.tone(1110, 0.05, 0.11, 'sine', 0.12);
+  },
+  lockMiss() {
+    this.tone(220, 0, 0.18, 'square', 0.12, 130);
+    this.noise(0.1, 700, 0.09, 'bandpass');
+  },
+  lockOpen() {
+    [523, 659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.065, 0.22, 'triangle', 0.12));
+  },
+  ownerCaught() {
+    this.tone(160, 0, 0.35, 'sawtooth', 0.16, 85);
+    this.tone(120, 0.14, 0.3, 'square', 0.11, 70);
+  },
+  caseTick() {
+    const now = performance.now();
+    if (now - this.lastTickAt < 38) return;
+    this.lastTickAt = now;
+    this.tone(920 + Math.random() * 140, 0, 0.024, 'triangle', 0.06);
+  },
+  caseWin(rare = false) {
+    const notes = rare ? [523, 659, 784, 1047, 1319] : [659, 880, 1047];
+    notes.forEach((f, i) => this.tone(f, i * 0.075, 0.26, 'triangle', 0.13));
+  },
+  benchStart() {
+    this.tone(180, 0, 0.16, 'sawtooth', 0.09, 320);
+    this.noise(0.12, 1600, 0.07, 'bandpass', 0.05);
+  },
+  benchSpark() {
+    const now = performance.now();
+    if (now - this.lastSparkAt < 260) return;
+    this.lastSparkAt = now;
+    this.noise(0.045, 3400 + Math.random() * 800, 0.032, 'highpass');
+  },
+  benchDone() {
+    [587, 880, 1175].forEach((f, i) => this.tone(f, i * 0.08, 0.22, 'sine', 0.11));
+  },
+  levelUp() {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, i * 0.08, 0.3, 'triangle', 0.14));
+  },
+  achievement() {
+    [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, i * 0.07, 0.24, 'sine', 0.11));
+  },
+  energy() {
+    this.tone(360, 0, 0.18, 'sine', 0.12, 880);
+    this.noise(0.12, 2600, 0.06, 'highpass', 0.04);
+  },
+  detectorPing() {
+    this.tone(1480, 0, 0.07, 'sine', 0.065);
+    this.tone(1960, 0.06, 0.08, 'sine', 0.055);
+  },
+  magnetPull() {
+    const now = performance.now();
+    if (now - this.lastMagnetAt < 160) return;
+    this.lastMagnetAt = now;
+    this.tone(280, 0, 0.09, 'sine', 0.05, 520);
   },
 };
 
@@ -4373,6 +4721,7 @@ class Main extends Phaser.Scene {
       addRow('Звук', 'Включить или отключить весь звук в игре', toggleBtn(!state.muted, () => {
         state.muted = !state.muted;
         audio.init();
+        audio.syncVolumes();
         if (!state.muted) audio.sell();
         haptics.select();
         this.save();
@@ -4406,6 +4755,7 @@ class Main extends Phaser.Scene {
         state.volume = v;
         if (v > 0) state.muted = false;
         audio.init();
+        audio.syncVolumes();
         audio.pickup('copper');
       });
 
@@ -4413,12 +4763,14 @@ class Main extends Phaser.Scene {
         state.musicVol = v;
         if (v > 0) state.muted = false;
         audio.init();
+        audio.syncVolumes();
       });
 
       makeVolRow('Эффекты и эмбиент', 'Звуки действий, шагов, дождя и станков', () => state.sfxVol, v => {
         state.sfxVol = v;
         if (v > 0) state.muted = false;
         audio.init();
+        audio.syncVolumes();
         audio.pickup('alu');
       });
 
