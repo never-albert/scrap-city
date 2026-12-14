@@ -5740,8 +5740,9 @@ class Main extends Phaser.Scene {
       ctx.ellipse(PARK_POND.x, PARK_POND.y, PARK_POND.rx + 16, PARK_POND.ry + 16, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 6. Кладём чёткую пиксельную снежную шапку ТОЛЬКО на крыши зданий (оставляя тёмный контур и фасад с окнами чистыми)
+      // 6. Кладём чёткую пиксельную снежную шапку ТОЛЬКО на крыши городских зданий (цеха внутри завода холодильников не заснежаем)
       this.buildingRects.forEach(b => {
+        if (b.x >= fr.x && b.x < fr.x + fr.w && b.y >= fr.y) return;
         const rx = b.x + 4, ry = b.y + 4;
         const rw2 = Math.max(8, b.w - 8);
         const rh2 = Math.max(10, b.roofH - 6);
