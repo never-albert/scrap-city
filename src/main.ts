@@ -152,138 +152,126 @@ function renderSpriteSheet(scene: Phaser.Scene, frames: number[][][], palette: (
     ?.setFilter(Phaser.Textures.FilterMode.NEAREST);
 }
 
-// Главный герой (16x22 арт-пикселей, 4 кадра): перерисован с нуля — чистый симметричный 3/4 силуэт
-// Вязаная шапка-бини со встроенным фонариком, бордовый шарф, оливковая куртка-парка, тёмные штаны и ботинки
+// Главный герой (16x20 арт-пикселей, 4 кадра): чистая симметричная 16-bit RPG стилистика
+// Вязаная шапка-бини с помпоном, красный шарф, оливковая куртка-бомбер, тёмные штаны и ботинки
 const HERO_CHAR_PALETTE: Record<string, string> = {
   '.': '',
-  'o': '#161c26', // чёткий тёмный контур
-  's': 'rgba(12,18,28,0.34)', // тень на земле
-  'H': '#4f6582', // шапка блик
-  'h': '#324259', // шапка основная
-  'd': '#1f2938', // шапка отворот / тень
-  'L': '#fff8c4', // линза фонарика (вровень со лбом)
-  'l': '#ffca45', // ободок фонарика / пряжка
-  'S': '#ffe3c6', // кожа блик
-  'f': '#f4c69c', // кожа основная
-  'g': '#d69c70', // кожа тень
-  'e': '#e68c7e', // лёгкий румянец
-  'w': '#ffffff', // блик в глазах
-  'R': '#db564f', // шарф блик
-  'r': '#a82f34', // шарф основной
-  'v': '#6b1a22', // шарф тень
-  'G': '#78965f', // оливковая куртка блик
-  'j': '#526b42', // оливковая куртка основная
-  'n': '#35472b', // оливковая куртка тень
-  'u': '#263324', // манжеты / низ куртки
-  'z': '#26303d', // молния / перчатки
-  'P': '#4b5b6e', // штаны блик
-  'p': '#323e4d', // штаны основные
-  'q': '#1f2733', // штаны тень
-  'T': '#59463c', // ботинок блик
-  't': '#2e241f', // ботинок основной
-  'x': '#1a1514', // подошва
+  'o': '#161c26', // тёмный контур
+  's': 'rgba(12,18,28,0.34)', // мягкая тень на земле
+  'H': '#546d8c', // шапка блик
+  'h': '#34465e', // шапка основная
+  'd': '#222e40', // шапка отворот / тень
+  'k': '#3d281c', // волосы
+  'S': '#ffe6cc', // кожа блик
+  'f': '#f6c89f', // кожа основная
+  'g': '#dfa376', // кожа тень
+  'R': '#e85d56', // шарф блик
+  'r': '#b83236', // шарф основной
+  'v': '#781d24', // шарф тень
+  'G': '#7ba160', // оливковый бомбер блик
+  'j': '#526e42', // оливковый бомбер основной
+  'n': '#354a2b', // оливковый бомбер тень
+  'u': '#273425', // манжеты / резинка
+  'z': '#26313e', // молния / перчатки
+  'P': '#4d6078', // штаны блик
+  'p': '#344254', // штаны основные
+  'q': '#202936', // штаны тень
+  'T': '#59453b', // ботинок блик
+  't': '#2e231e', // ботинок основной
 };
 
 const HERO_ART_FRAMES: string[][] = [
   // Кадр 0: Idle (ровная симметричная стойка)
   [
     '................',
-    '.....oooooo.....',
-    '....oHHhhHho....',
+    '......oooo......',
+    '....ooHHhHoo....',
     '...oHHhhhhHho...',
-    '...odddLLdddo...',
-    '...oHhdLLdhHo...',
-    '....ofSSSSfo....',
-    '....ofwoowfo....',
-    '....ofeffeeo....',
-    '....oorRRroo....',
-    '...ooRrRRrrvo...',
-    '..oGGjrvvjGGno..',
+    '...odHhdhdHdo...',
+    '...ookffffkoo...',
+    '....ofSffSfo....',
+    '....ofoffofo....',
+    '....offggffo....',
+    '...ooRrrrrRoo...',
+    '..oGGorvvvrGGo..',
     '..oGjjjzzjjjno..',
-    '..oGjjjzljjjno..',
+    '..oGjjjzzjjjno..',
     '..ozjjjzzjjnzo..',
     '..ooouuuuuuooo..',
-    '....oPPppqpo....',
-    '....oPpppqqo....',
-    '....oPpo.oqo....',
+    '....oPPpqqpo....',
+    '....oPpooqpo....',
+    '....oPpo.oqpo...',
     '....oTto.oTto...',
-    '....oxxo.oxxo...',
-    '...ssssssssss...',
+    '...sssssssssss..',
   ],
   // Кадр 1: Шаг правой (+1px подъём, ровный взмах рук и ног)
   [
-    '.....oooooo.....',
-    '....oHHhhHho....',
+    '......oooo......',
+    '....ooHHhHoo....',
     '...oHHhhhhHho...',
-    '...odddLLdddo...',
-    '...oHhdLLdhHo...',
-    '....ofSSSSfo....',
-    '....ofwoowfo....',
-    '....ofeffeeo....',
-    '....oorRRroo....',
-    '...ooRrRRrrvo...',
-    '..oGGjrvvjGGno..',
+    '...odHhdhdHdo...',
+    '...ookffffkoo...',
+    '....ofSffSfo....',
+    '....ofoffofo....',
+    '....offggffo....',
+    '...ooRrrrrRoo...',
+    '..oGGorvvvrGGo..',
     '.oGjjjjzzjjjno..',
-    '.ozjjjjzljjnno..',
+    '.ozjjjjzzjjnno..',
     '..ooGjjzzjjnzo..',
     '....ouuuuuuuoo..',
-    '....oPPppqqpo...',
+    '....oPPpqqppo...',
     '...oPPpo.oqqpo..',
     '...oTto...oqpo..',
-    '...oxxo...oTto..',
-    '..........oxxo..',
+    '...oooo...oTto..',
+    '..........oooo..',
     '..ssssssssssss..',
-    '................',
   ],
   // Кадр 2: Промежуточный
   [
     '................',
-    '.....oooooo.....',
-    '....oHHhhHho....',
+    '......oooo......',
+    '....ooHHhHoo....',
     '...oHHhhhhHho...',
-    '...odddLLdddo...',
-    '...oHhdLLdhHo...',
-    '....ofSSSSfo....',
-    '....ofwoowfo....',
-    '....ofeffeeo....',
-    '....oorRRroo....',
-    '...ooRrRRrrvo...',
-    '..oGGjrvvjGGno..',
+    '...odHhdhdHdo...',
+    '...ookffffkoo...',
+    '....ofSffSfo....',
+    '....ofoffofo....',
+    '....offggffo....',
+    '...ooRrrrrRoo...',
+    '..oGGorvvvrGGo..',
     '..oGjjjzzjjjno..',
-    '..oGjjjzljjjno..',
+    '..oGjjjzzjjjno..',
     '..ozjjjzzjjnzo..',
     '..ooouuuuuuooo..',
-    '....oPPppqpo....',
-    '....oPpppqqo....',
-    '....oPpo.oqo....',
+    '....oPPpqqpo....',
+    '....oPpooqpo....',
+    '....oPpo.oqpo...',
     '....oTto.oTto...',
-    '....oxxo.oxxo...',
-    '...ssssssssss...',
+    '...sssssssssss..',
   ],
   // Кадр 3: Шаг левой (+1px подъём, противоположный шаг)
   [
-    '.....oooooo.....',
-    '....oHHhhHho....',
+    '......oooo......',
+    '....ooHHhHoo....',
     '...oHHhhhhHho...',
-    '...odddLLdddo...',
-    '...oHhdLLdhHo...',
-    '....ofSSSSfo....',
-    '....ofwoowfo....',
-    '....ofeffeeo....',
-    '....oorRRroo....',
-    '...ooRrRRrrvo...',
-    '..oGGjrvvjGGno..',
+    '...odHhdhdHdo...',
+    '...ookffffkoo...',
+    '....ofSffSfo....',
+    '....ofoffofo....',
+    '....offggffo....',
+    '...ooRrrrrRoo...',
+    '..oGGorvvvrGGo..',
     '..oGjjjzzjjjjno.',
-    '..oGjjjzljjjnzo.',
+    '..oGjjjzzjjjnzo.',
     '..ozjjjzzjjnoo..',
     '..oouuuuuuuo....',
-    '...oPPppqqpo....',
+    '...oPPpqqppo....',
     '..oPqqo.oPPpo...',
     '..oqpo...oTto...',
-    '..oTto...oxxo...',
-    '..oxxo..........',
+    '..oTto...oooo...',
+    '..oooo..........',
     '..ssssssssssss..',
-    '................',
   ],
 ];
 
