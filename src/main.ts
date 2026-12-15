@@ -11,7 +11,7 @@ import {
   fbScheduleCloudSave,
   fbErrorText,
 } from './firebase';
-import { MultiplayerClient, type MpPlayer } from './multiplayer';
+import { MultiplayerClient, type MpPlayer, type MpMode } from './multiplayer';
 
 const tg = (window as unknown as {
   Telegram?: {
@@ -1290,6 +1290,7 @@ interface State {
   snowfall: boolean;
   antialias: boolean;
   ecoMode: boolean;
+  mpMode: MpMode;
   bag: Stock;
   boxes: StorageStock[];
   level: number;
@@ -1328,7 +1329,7 @@ interface State {
 function defaultState(): State {
   return {
     money: 0, capacity: 10, detector: false, workers: 0, workerDetectors: 0, magnet: false,
-    lastSeen: 0, maxSeenTime: 0, volume: 0.7, musicVol: 0.5, sfxVol: 0.8, muted: false, haptics: true, vfx: true, snowCover: false, snowfall: false, antialias: true, ecoMode: false,
+    lastSeen: 0, maxSeenTime: 0, volume: 0.7, musicVol: 0.5, sfxVol: 0.8, muted: false, haptics: true, vfx: true, snowCover: false, snowfall: false, antialias: true, ecoMode: false, mpMode: 'trystero',
     level: 1, xp: 0, offline: 0, attention: 0, luck: 0, moveSpeed: 0, magnetSkill: 0, stealth: 0, mechanic: 0, crew: [], orders: [], cases: 0, heavy: [],
     benches: [], shelves: [], lockpicks: 0, energyMs: 0,
     garageCooldowns: GARAGES.map(() => 0),
@@ -1486,6 +1487,7 @@ function loadAndSanitizeState(overrideRaw?: unknown): { state: State; repaired: 
     base.snowfall = bool('snowfall', false);
     base.antialias = bool('antialias', true);
     base.ecoMode = bool('ecoMode', false);
+    base.mpMode = o.mpMode === 'supabase' ? 'supabase' : 'trystero';
     base.tutorialDone = bool('tutorialDone', true);
     base.playerId = typeof o.playerId === 'string' ? o.playerId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) : '';
     base.playerName = typeof o.playerName === 'string' ? o.playerName.replace(/[\r\n\t<>]/g, '').trim().slice(0, 24) : '';
@@ -3741,8 +3743,8 @@ class Main extends Phaser.Scene {
       return;
     }
     this.resetting = true;
-    const { volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode, playerId, playerName } = state;
-    const resetJson = JSON.stringify({ volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode, playerId, playerName, tutorialDone: true, lastSeen: Date.now() });
+    const { volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode, mpMode, playerId, playerName } = state;
+    const resetJson = JSON.stringify({ volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode, mpMode, playerId, playerName, tutorialDone: true, lastSeen: Date.now() });
     if (isTgMiniApp) {
       cloudPush(resetJson, true, () => window.location.reload());
       return;
@@ -6025,9 +6027,12 @@ class Main extends Phaser.Scene {
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
   }
 
-  // ---------- Базовый мультиплеер (Supabase Realtime Broadcast + Presence) ----------
+  // ---------- Базовый мультиплеер (Trystero P2P с авто-фолбэком на Supabase Realtime) ----------
   initMultiplayer() {
     this.mpClient?.disconnect();
+    this.remotePlayers.forEach(rp => { rp.sprite.destroy(); rp.label.destroy(); rp.dot.destroy(); });
+    this.remotePlayers.clear();
+    this.onlineCount = 1;
     const mySafeId = () => this.getPlayerIdentity().id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
     this.mpClient = new MultiplayerClient((players: MpPlayer[]) => {
       if (!this.scene.isActive() || !this.hero) return;
@@ -6073,9 +6078,14 @@ class Main extends Phaser.Scene {
           this.remotePlayers.delete(id);
         }
       });
+    }, status => {
+      if (this.settingsOpen) this.renderSettings();
+      if (status === 'supabase-fallback' && !this.menuOpen) {
+        this.showToast('P2P недоступен — мультиплеер переключён на Supabase');
+      }
     });
     const id = this.getPlayerIdentity().id;
-    if (id) this.mpClient.connect(id);
+    if (id) this.mpClient.connect(id, state.mpMode);
   }
 
   syncPresence() {
@@ -6096,7 +6106,8 @@ class Main extends Phaser.Scene {
     const changedPlace = this.presenceLastPlace !== place;
     const elapsed = now - this.presenceLastSentAt;
     const needTrack = changedPlace || now - this.presenceLastTrackAt >= 8000;
-    if (changedPlace || (moved && elapsed >= 60) || needTrack) {
+    const sendMs = this.mpClient.sendIntervalMs();
+    if (changedPlace || (moved && elapsed >= sendMs) || needTrack) {
       this.presenceLastSentAt = now;
       if (needTrack) this.presenceLastTrackAt = now;
       this.presenceLastX = this.hero.x;
@@ -8123,6 +8134,26 @@ class Main extends Phaser.Scene {
         state.ecoMode = !state.ecoMode; this.save(); window.location.reload();
       }));
     } else {
+      const mpStatus = this.mpClient?.getStatus() ?? 'connecting';
+      const statusTxt = mpStatus === 'trystero'
+        ? 'Активен: P2P (Trystero, безлимит)'
+        : mpStatus === 'supabase-fallback'
+          ? 'Активен: Supabase (авто-переход)'
+          : mpStatus === 'supabase'
+            ? 'Активен: Supabase Realtime'
+            : 'Подключение...';
+      const mpBtn = document.createElement('button');
+      mpBtn.className = state.mpMode === 'trystero' ? 'set-btn on' : 'set-btn';
+      mpBtn.textContent = state.mpMode === 'trystero' ? 'Trystero' : 'Supabase';
+      mpBtn.onclick = () => {
+        state.mpMode = state.mpMode === 'trystero' ? 'supabase' : 'trystero';
+        this.save();
+        this.presenceLastPlace = '';
+        this.initMultiplayer();
+        this.renderSettings();
+      };
+      addRow('Мультиплеер', `${statusTxt}. По умолчанию Trystero с авто-переходом на Supabase`, mpBtn);
+
       if (!isTgMiniApp) {
         const fbUser = fbGetUser();
         const authBtn = document.createElement('button');

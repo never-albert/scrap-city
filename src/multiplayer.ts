@@ -1,4 +1,5 @@
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
+import { joinRoom, getRelaySockets, type Room, type MessageAction } from 'trystero';
 
 const SUPABASE_URL = 'https://wiyeqnvgiuljodeshlmr.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_L4uL4vXUgqmZdO40BnmY8g_tWdseDol';
@@ -7,6 +8,9 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
   realtime: { params: { eventsPerSecond: 20 } },
 });
+
+export type MpMode = 'trystero' | 'supabase';
+export type MpStatus = 'connecting' | 'trystero' | 'supabase' | 'supabase-fallback';
 
 export interface MpPlayer {
   id: string;
@@ -19,34 +23,176 @@ export interface MpPlayer {
   updatedAt: number;
 }
 
+type PosPacket = {
+  id: string;
+  name?: string;
+  x?: number;
+  y?: number;
+  place?: 'city' | 'forest';
+  dir?: 'down' | 'up' | 'left' | 'right';
+  level?: number;
+  leave?: boolean;
+};
+
 export class MultiplayerClient {
-  private channel: RealtimeChannel | null = null;
-  private players = new Map<string, MpPlayer>();
+  private mode: MpMode = 'trystero';
+  private status: MpStatus = 'connecting';
   private myId = '';
-  private subscribed = false;
+  private players = new Map<string, MpPlayer>();
   private lastTracked: MpPlayer | null = null;
   private onUpdate: (players: MpPlayer[]) => void;
+  private onStatus?: (status: MpStatus) => void;
 
-  constructor(onUpdate: (players: MpPlayer[]) => void) {
+  // Supabase state
+  private channel: RealtimeChannel | null = null;
+  private sbSubscribed = false;
+
+  // Trystero state
+  private room: Room | null = null;
+  private trPosAction: MessageAction<PosPacket> | null = null;
+  private peerToPlayerId = new Map<string, string>();
+  private fallbackTimer?: number;
+
+  constructor(onUpdate: (players: MpPlayer[]) => void, onStatus?: (status: MpStatus) => void) {
     this.onUpdate = onUpdate;
+    this.onStatus = onStatus;
+  }
+
+  getStatus(): MpStatus {
+    return this.status;
+  }
+
+  sendIntervalMs(): number {
+    return this.status === 'trystero' ? 60 : 110;
+  }
+
+  private setStatus(s: MpStatus) {
+    if (this.status === s) return;
+    this.status = s;
+    this.onStatus?.(s);
   }
 
   private emit() {
     this.onUpdate(Array.from(this.players.values()));
   }
 
-  connect(myId: string) {
+  connect(myId: string, mode: MpMode) {
     const safeId = myId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
     if (!safeId) return;
-    if (this.channel && this.myId === safeId) return;
+    if ((this.room || this.channel) && this.myId === safeId && this.mode === mode) return;
     this.disconnect();
     this.myId = safeId;
-    this.subscribed = false;
+    this.mode = mode;
+    this.setStatus('connecting');
 
+    if (mode === 'supabase') {
+      this.connectSupabase(false);
+    } else {
+      this.connectTrystero();
+    }
+  }
+
+  private connectTrystero() {
+    if (typeof RTCPeerConnection === 'undefined') {
+      this.connectSupabase(true);
+      return;
+    }
+    try {
+      const room = joinRoom({ appId: 'scrap-city-game-v1' }, 'scrap-city-world');
+      const posAction = room.makeAction<PosPacket>('pos');
+      this.room = room;
+      this.trPosAction = posAction;
+
+      posAction.onMessage((data, ctx) => {
+        if (!data || typeof data !== 'object') return;
+        const peerId = ctx.peerId;
+        const id = typeof data.id === 'string' ? data.id : peerId;
+        if (!id || id === this.myId) return;
+        this.peerToPlayerId.set(peerId, id);
+        if (data.leave) {
+          if (this.players.delete(id)) this.emit();
+          return;
+        }
+        if (typeof data.x !== 'number' || typeof data.y !== 'number') return;
+        if (data.place !== 'city' && data.place !== 'forest') return;
+        const dir = (data.dir === 'up' || data.dir === 'left' || data.dir === 'right') ? data.dir : 'down';
+        this.players.set(id, {
+          id,
+          name: typeof data.name === 'string' ? data.name : 'Игрок',
+          x: data.x,
+          y: data.y,
+          place: data.place,
+          dir,
+          level: typeof data.level === 'number' ? data.level : 1,
+          updatedAt: Date.now(),
+        });
+        this.emit();
+      });
+
+      room.onPeerJoin(ctx => {
+        if (this.lastTracked && this.trPosAction) {
+          void this.trPosAction.send(this.lastTracked, { target: ctx.peerId }).catch(() => {});
+        }
+      });
+
+      room.onPeerLeave(ctx => {
+        const peerId = ctx.peerId;
+        const mappedId = this.peerToPlayerId.get(peerId) || peerId;
+        this.peerToPlayerId.delete(peerId);
+        if (this.players.delete(mappedId)) this.emit();
+      });
+
+      room.onError(err => {
+        if (err.code === 'relay-failed' && this.mode === 'trystero' && this.room) {
+          this.cleanupTrystero();
+          this.connectSupabase(true);
+        }
+      });
+
+      this.setStatus('trystero');
+
+      // Проверяем через 4.5 сек, удалось ли подключиться хотя бы к одному Nostr-релею;
+      // если сеть/WebView блокирует релеи или P2P — автоматически переходим на Supabase.
+      this.fallbackTimer = window.setTimeout(() => {
+        if (!this.room || this.mode !== 'trystero') return;
+        let hasOpenRelay = false;
+        try {
+          const sockets = getRelaySockets();
+          hasOpenRelay = Object.values(sockets).some(ws => ws && ws.readyState === WebSocket.OPEN);
+        } catch {
+          hasOpenRelay = false;
+        }
+        const hasPeers = Object.keys(this.room.getPeers()).length > 0;
+        if (!hasOpenRelay && !hasPeers) {
+          this.cleanupTrystero();
+          this.connectSupabase(true);
+        }
+      }, 4500);
+    } catch {
+      this.cleanupTrystero();
+      this.connectSupabase(true);
+    }
+  }
+
+  private cleanupTrystero() {
+    if (this.fallbackTimer) {
+      window.clearTimeout(this.fallbackTimer);
+      this.fallbackTimer = undefined;
+    }
+    if (this.room) {
+      try { void this.room.leave(); } catch { /* ignore */ }
+      this.room = null;
+    }
+    this.trPosAction = null;
+    this.peerToPlayerId.clear();
+  }
+
+  private connectSupabase(isFallback: boolean) {
+    this.sbSubscribed = false;
     const ch = supabase.channel('scrap-city-world', {
       config: {
         broadcast: { self: false, ack: false },
-        presence: { key: safeId },
+        presence: { key: this.myId },
       },
     });
 
@@ -61,7 +207,6 @@ export class MultiplayerClient {
         if (m.place !== 'city' && m.place !== 'forest') return;
         activeKeys.add(key);
         const prev = this.players.get(key);
-        // Если уже есть более свежие broadcast-координаты, не откатываем позицию назад
         if (prev && now - prev.updatedAt < 4000) {
           prev.name = typeof m.name === 'string' ? m.name : prev.name;
           prev.level = typeof m.level === 'number' ? m.level : prev.level;
@@ -79,7 +224,6 @@ export class MultiplayerClient {
           updatedAt: now,
         });
       });
-      // Удаляем тех, кто пропал из presence (закрыл вкладку / отвалился интернет)
       this.players.forEach((_, key) => {
         if (!activeKeys.has(key)) this.players.delete(key);
       });
@@ -117,7 +261,8 @@ export class MultiplayerClient {
 
     ch.subscribe(status => {
       if (status === 'SUBSCRIBED') {
-        this.subscribed = true;
+        this.sbSubscribed = true;
+        this.setStatus(isFallback ? 'supabase-fallback' : 'supabase');
         if (this.lastTracked) {
           void ch.track(this.lastTracked);
         }
@@ -130,7 +275,7 @@ export class MultiplayerClient {
   sendPos(data: MpPlayer, trackPresence = false) {
     const safeId = data.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
     if (!safeId) return;
-    if (!this.channel || this.myId !== safeId) this.connect(safeId);
+    if ((!this.room && !this.channel) || this.myId !== safeId) this.connect(safeId, this.mode);
     const payload: MpPlayer = {
       id: safeId,
       name: String(data.name || 'Игрок').slice(0, 24),
@@ -142,24 +287,36 @@ export class MultiplayerClient {
       updatedAt: Date.now(),
     };
     this.lastTracked = payload;
-    if (!this.channel || !this.subscribed) return;
-    void this.channel.send({ type: 'broadcast', event: 'pos', payload });
-    if (trackPresence) {
-      void this.channel.track(payload);
+
+    if (this.room && this.trPosAction) {
+      void this.trPosAction.send(payload).catch(() => {});
+      return;
+    }
+    if (this.channel && this.sbSubscribed) {
+      void this.channel.send({ type: 'broadcast', event: 'pos', payload });
+      if (trackPresence) {
+        void this.channel.track(payload);
+      }
     }
   }
 
   leaveWorld() {
     this.lastTracked = null;
-    if (!this.channel || !this.subscribed) return;
-    if (this.myId) {
-      void this.channel.send({ type: 'broadcast', event: 'pos', payload: { id: this.myId, leave: true } });
+    if (this.room && this.trPosAction && this.myId) {
+      void this.trPosAction.send({ id: this.myId, leave: true }).catch(() => {});
+      return;
     }
-    void this.channel.untrack();
+    if (this.channel && this.sbSubscribed) {
+      if (this.myId) {
+        void this.channel.send({ type: 'broadcast', event: 'pos', payload: { id: this.myId, leave: true } });
+      }
+      void this.channel.untrack();
+    }
   }
 
   disconnect() {
-    this.subscribed = false;
+    this.cleanupTrystero();
+    this.sbSubscribed = false;
     this.lastTracked = null;
     if (this.channel) {
       void supabase.removeChannel(this.channel);
