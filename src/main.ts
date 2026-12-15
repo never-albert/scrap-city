@@ -1156,7 +1156,8 @@ function invSlotIcon(k: InvKey, size = 24): string {
 }
 
 type UiIconName = 'coins' | 'bag' | 'detector' | 'magnet' | 'worker' | 'workerDet' | 'forest' | 'axe' | 'bench'
-  | 'bolt' | 'rain' | 'broom' | 'buyer' | 'offline' | 'eye' | 'clover' | 'stealth' | 'wrench' | 'star' | 'fridge' | 'rail';
+  | 'bolt' | 'rain' | 'broom' | 'buyer' | 'offline' | 'eye' | 'clover' | 'stealth' | 'wrench' | 'star' | 'fridge' | 'rail'
+  | 'trophy' | 'medal1' | 'medal2' | 'medal3';
 
 function uiIcon(name: UiIconName, size = 18, color?: string): string {
   const s = `width="${size}" height="${size}" viewBox="0 0 16 16" shape-rendering="crispEdges" style="flex-shrink:0;vertical-align:middle"`;
@@ -1205,6 +1206,16 @@ function uiIcon(name: UiIconName, size = 18, color?: string): string {
       return `<svg ${s}><rect x="4" y="2" width="8" height="12" fill="#cfd8dc"/><rect x="5" y="3" width="6" height="4" fill="#eceff1"/><rect x="5" y="8" width="6" height="5" fill="#dce6f2"/><rect x="10" y="4" width="1" height="2" fill="#546e7a"/><rect x="10" y="9" width="1" height="3" fill="#546e7a"/></svg>`;
     case 'rail':
       return `<svg ${s}><rect x="2" y="4" width="12" height="2" fill="#b0bec5"/><rect x="6" y="6" width="4" height="4" fill="#78909c"/><rect x="2" y="10" width="12" height="2" fill="#90a4ae"/></svg>`;
+    case 'trophy':
+      return `<svg ${s}><rect x="4" y="2" width="8" height="6" fill="#ffd54f"/><rect x="5" y="3" width="6" height="4" fill="#ffe082"/><rect x="2" y="3" width="2" height="3" fill="#c98a12"/><rect x="12" y="3" width="2" height="3" fill="#c98a12"/><rect x="7" y="8" width="2" height="3" fill="#c98a12"/><rect x="4" y="11" width="8" height="3" fill="#8d5524"/><rect x="5" y="12" width="6" height="1" fill="#ffd54f"/></svg>`;
+    case 'medal1':
+    case 'medal2':
+    case 'medal3': {
+      const fill = name === 'medal1' ? '#ffd54f' : name === 'medal2' ? '#cfd8dc' : '#d78a52';
+      const rim = name === 'medal1' ? '#c98a12' : name === 'medal2' ? '#78909c' : '#8d4e25';
+      const hi = name === 'medal1' ? '#fff8b5' : name === 'medal2' ? '#ffffff' : '#f2b88b';
+      return `<svg ${s}><rect x="5" y="1" width="2" height="5" fill="#c62828"/><rect x="9" y="1" width="2" height="5" fill="#1565c0"/><rect x="4" y="6" width="8" height="8" fill="${rim}"/><rect x="5" y="7" width="6" height="6" fill="${fill}"/><rect x="6" y="8" width="2" height="2" fill="${hi}"/></svg>`;
+    }
   }
 }
 const itemWeight = (k: InvKey) => (k === 'cases' ? CASE_WEIGHT : k === 'lockpicks' ? LOCKPICK_WEIGHT : 1);
@@ -2964,7 +2975,11 @@ class Main extends Phaser.Scene {
   lastHudText = '';
   lastOrdersSnap = '';
   benchTimerEl?: HTMLElement;
+  benchProgEl?: HTMLElement;
   parkTimerEl?: HTMLElement;
+  treeHpBg?: Phaser.GameObjects.Rectangle;
+  treeHpFill?: Phaser.GameObjects.Rectangle;
+  treeHpTimer?: Phaser.Time.TimerEvent;
 
   bagWeight() {
     return KEYS.reduce((s, k) => s + this.bag[k], 0);
@@ -3033,6 +3048,9 @@ class Main extends Phaser.Scene {
     this.miniImg = undefined;
     this.miniNorth = undefined;
     this.miniBuyer = undefined;
+    this.treeHpBg = undefined;
+    this.treeHpFill = undefined;
+    this.treeHpTimer = undefined;
     this.hotbarPrevCounts = [];
     this.place = 'city';
     this.skipStartMenu = Boolean(data?.fromTutorial);
@@ -3867,6 +3885,7 @@ class Main extends Phaser.Scene {
 
   enterFlat() {
     this.cameras.main.setVisible(true);
+    this.cameras.main.fadeIn(180, 12, 16, 20);
     this.place = 'flat';
     this.clearVfx();
     this.homeEl.style.display = 'none';
@@ -3920,6 +3939,7 @@ class Main extends Phaser.Scene {
 
   leaveHome() {
     this.cameras.main.setVisible(true);
+    this.cameras.main.fadeIn(180, 12, 16, 20);
     this.cancelPlacing();
     this.closeBuildMenu();
     this.place = 'city';
@@ -4307,10 +4327,11 @@ class Main extends Phaser.Scene {
     const list = wrap.appendChild(document.createElement('nav'));
     list.className = 'menu-list';
 
-    const mkItem = (text: string, act: () => void) => {
+    const mkItem = (text: string, act: () => void, icon?: UiIconName) => {
       const b = list.appendChild(document.createElement('button'));
       b.className = 'menu-item';
-      b.textContent = text;
+      if (icon) b.innerHTML = `<span style="display:inline-flex;align-items:center;gap:10px">${text}${uiIcon(icon, 22)}</span>`;
+      else b.textContent = text;
       b.onclick = act;
       return b;
     };
@@ -4329,9 +4350,9 @@ class Main extends Phaser.Scene {
     mkItem('ТОП ИГРОКОВ', () => {
       this.openModal('leaderboard');
     });
-    mkItem('ДОНАТ ⭐', () => {
+    mkItem('ДОНАТ', () => {
       this.openModal('donate');
-    });
+    }, 'star');
     mkItem('НАСТРОЙКИ', () => {
       this.returnToMenu = true;
       this.hideMenu();
@@ -4459,16 +4480,36 @@ class Main extends Phaser.Scene {
 
   renderKiosk() {
     const win = this.panel('Ларёк');
-    win.append(`Деньги: $${Math.floor(state.money)} | Боксов: ${state.cases} | Отмычек: ${state.lockpicks}`, document.createElement('br'));
-    const p1 = win.appendChild(document.createElement('p'));
-    p1.textContent = 'Бокс с ломом (чаще всего не окупается):';
-    this.btn(win, `Купить бокс — $${CASE_PRICE}`, () => { state.money -= CASE_PRICE; state.cases++; audio.buy(); haptics.impact('light'); this.save(); this.renderKiosk(); })
-      .disabled = state.money < CASE_PRICE;
-    const p2 = win.appendChild(document.createElement('p'));
-    p2.textContent = 'Отмычка (для взлома закрытых гаражей на востоке):';
-    this.btn(win, `Купить отмычку — $${LOCKPICK_PRICE}`, () => { state.money -= LOCKPICK_PRICE; state.lockpicks++; audio.buy(); haptics.impact('light'); this.save(); this.renderKiosk(); }, '#6d4c41')
-      .disabled = state.money < LOCKPICK_PRICE;
-    win.appendChild(document.createElement('br'));
+    win.style.width = 'min(440px, 94vw)';
+
+    const top = win.appendChild(document.createElement('div'));
+    top.className = 'ui-card';
+    top.style.justifyContent = 'center';
+    top.style.gap = '14px';
+    top.style.fontSize = '13px';
+    top.innerHTML =
+      `<span style="display:inline-flex;align-items:center;gap:5px">${uiIcon('coins', 15)}<b style="color:#ffe082">${fmtUsd(state.money)}</b></span>` +
+      `<span style="display:inline-flex;align-items:center;gap:5px">${invSlotIcon('cases', 15)}<b>${state.cases}</b></span>` +
+      `<span style="display:inline-flex;align-items:center;gap:5px">${invSlotIcon('lockpicks', 15)}<b>${state.lockpicks}</b></span>`;
+
+    const c1 = win.appendChild(document.createElement('div'));
+    c1.className = `ui-card${state.money >= CASE_PRICE ? ' green' : ''}`;
+    const l1 = c1.appendChild(document.createElement('div'));
+    l1.style.cssText = 'display:flex;align-items:center;gap:10px;flex:1;min-width:0';
+    l1.innerHTML = `<span class="shop-row-ico">${invSlotIcon('cases', 20)}</span><div><b>Бокс с ломом</b><br><small style="color:#90a4ae">Случайный металл (риск не окупиться)</small></div>`;
+    const b1 = this.btn(c1, `$${CASE_PRICE}`, () => { state.money -= CASE_PRICE; state.cases++; audio.buy(); haptics.impact('light'); this.save(); this.renderKiosk(); }, '#ef6c00');
+    b1.style.margin = '0';
+    b1.disabled = state.money < CASE_PRICE;
+
+    const c2 = win.appendChild(document.createElement('div'));
+    c2.className = `ui-card${state.money >= LOCKPICK_PRICE ? ' green' : ''}`;
+    const l2 = c2.appendChild(document.createElement('div'));
+    l2.style.cssText = 'display:flex;align-items:center;gap:10px;flex:1;min-width:0';
+    l2.innerHTML = `<span class="shop-row-ico">${invSlotIcon('lockpicks', 20)}</span><div><b>Отмычка</b><br><small style="color:#90a4ae">Для взлома закрытых гаражей на востоке</small></div>`;
+    const b2 = this.btn(c2, `$${LOCKPICK_PRICE}`, () => { state.money -= LOCKPICK_PRICE; state.lockpicks++; audio.buy(); haptics.impact('light'); this.save(); this.renderKiosk(); }, '#6d4c41');
+    b2.style.margin = '0';
+    b2.disabled = state.money < LOCKPICK_PRICE;
+
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
   }
 
@@ -4545,11 +4586,15 @@ class Main extends Phaser.Scene {
 
   renderParkKiosk() {
     const win = this.panel('Киоск в парке');
+    win.style.width = 'min(420px, 94vw)';
     const left = Math.max(0, Math.ceil(state.energyMs / 1000));
-    win.append(`Деньги: $${Math.floor(state.money)}. Энергетик ускоряет ходьбу на +45% на 60 сек.`, document.createElement('br'));
-    this.parkTimerEl = win.appendChild(document.createElement('div'));
-    this.parkTimerEl.textContent = left > 0 ? `Сейчас действует ещё ${left} сек.` : '';
-    this.btn(win, `Купить энергетик — $${ENERGY_PRICE}`, () => {
+
+    const card = win.appendChild(document.createElement('div'));
+    card.className = `ui-card${state.money >= ENERGY_PRICE ? ' green' : ''}`;
+    const info = card.appendChild(document.createElement('div'));
+    info.style.cssText = 'display:flex;align-items:center;gap:10px;flex:1;min-width:0';
+    info.innerHTML = `<span class="shop-row-ico">${uiIcon('bolt', 20)}</span><div><b>Энергетик</b><br><small style="color:#90a4ae">+45% к скорости ходьбы на 60 сек.</small></div>`;
+    const buyBtn = this.btn(card, `$${ENERGY_PRICE}`, () => {
       state.money -= ENERGY_PRICE;
       state.energyMs = Math.min(ENERGY_DURATION_MS * 10, state.energyMs + ENERGY_DURATION_MS);
       this.save();
@@ -4557,7 +4602,14 @@ class Main extends Phaser.Scene {
       haptics.impact('medium');
       this.showToast('Энергетик выпит! Скорость повышена на 60 сек.');
       this.renderParkKiosk();
-    }, '#2e7d32').disabled = state.money < ENERGY_PRICE;
+    }, '#2e7d32');
+    buyBtn.style.margin = '0';
+    buyBtn.disabled = state.money < ENERGY_PRICE;
+
+    this.parkTimerEl = win.appendChild(document.createElement('div'));
+    this.parkTimerEl.style.cssText = 'color:#ffd54f;font-size:13px;font-weight:700;margin:4px 0 8px';
+    this.parkTimerEl.textContent = left > 0 ? `Сейчас действует ещё ${left} сек.` : `Баланс: ${fmtUsd(state.money)}`;
+
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
   }
 
@@ -4899,6 +4951,7 @@ class Main extends Phaser.Scene {
     const win = this.panel(title);
     const job = bench.job;
     this.benchTimerEl = undefined;
+    this.benchProgEl = undefined;
 
     const supInfo = win.appendChild(document.createElement('div'));
     const mechMult = MECHANIC_SKILLS[state.mechanic];
@@ -4925,7 +4978,9 @@ class Main extends Phaser.Scene {
       }
       const prog = slot.appendChild(document.createElement('div'));
       prog.className = 'ui-prog';
-      prog.innerHTML = `<i style="width:${progPct}%"></i>`;
+      const fill = prog.appendChild(document.createElement('i'));
+      fill.style.width = `${progPct}%`;
+      this.benchProgEl = fill;
     } else if (state.heavy.length > 0) {
       if (this.benchSelectedIdx >= state.heavy.length) this.benchSelectedIdx = 0;
       const hType = state.heavy[this.benchSelectedIdx];
@@ -5141,7 +5196,7 @@ class Main extends Phaser.Scene {
         if (this.settingsOpen) return;
         if (this.nearParkKiosk()) this.openModal('parkKiosk'); else this.showToast('Подойдите к киоску в парке');
       });
-    this.add.text(PARK_KIOSK.x, PARK_KIOSK.y, 'КИОСК\n⚡', { fontSize: '12px', align: 'center', color: '#fff' }).setOrigin(0.5).setDepth(4);
+    this.add.text(PARK_KIOSK.x, PARK_KIOSK.y, 'КИОСК\nЭНЕРГИЯ', { fontSize: '11px', fontStyle: 'bold', align: 'center', color: '#ffe082', stroke: '#000', strokeThickness: 2 }).setOrigin(0.5).setDepth(4);
     PARK_BINS.forEach((b, i) => {
       this.add.image(b.x, b.y, 'bin').setDepth(3.5)
         .setInteractive({ useHandCursor: true }).on('pointerdown', () => {
@@ -5164,7 +5219,7 @@ class Main extends Phaser.Scene {
           else this.showToast('Подойдите ближе к воротам гаража');
         });
       const lk = this.lockOf(i);
-      locks.push(this.add.text(gr.x, gr.y - 6, `🔒 #${i + 1} · ${lk.name}`, { fontSize: '12px', color: lk.color, stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(4));
+      locks.push(this.add.text(gr.x, gr.y - 6, `#${i + 1} · ${lk.name}`, { fontSize: '12px', fontStyle: 'bold', color: lk.color, stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(4));
     });
 
     const art = (x: number, y: number, key: string) => this.add.image(x, y, key).setDepth(3.5);
@@ -5255,7 +5310,7 @@ class Main extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(4);
     this.factoryBarrier = this.add.rectangle(FACTORY_GATE.centerX, FACTORY_GATE.centerY, FACTORY_GATE.width, 10, 0xc62828)
       .setStrokeStyle(2, 0xfdd835).setDepth(5);
-    this.factoryGateText = this.add.text(FACTORY_GATE.centerX, FACTORY_GATE.y - 16, `🔒 Нужен ур. ${FACTORY_LEVEL}`, {
+    this.factoryGateText = this.add.text(FACTORY_GATE.centerX, FACTORY_GATE.y - 16, `Нужен ур. ${FACTORY_LEVEL}`, {
       fontSize: '13px', color: '#fdd835', stroke: '#000', strokeThickness: 3,
     }).setOrigin(0.5).setDepth(6);
     this.updateFactoryGate();
@@ -5419,7 +5474,7 @@ class Main extends Phaser.Scene {
         if (!this.nearForestBus()) { this.showToast('Подойдите ближе к автобусу'); return; }
         this.leaveForest();
       });
-    this.add.text(BUS_FOREST_POS.x, BUS_FOREST_POS.y - 38, '🚌 В ГОРОД', {
+    this.add.text(BUS_FOREST_POS.x, BUS_FOREST_POS.y - 38, 'АВТОБУС · В ГОРОД', {
       fontSize: '12px', fontStyle: 'bold', color: '#fdd835', stroke: '#121820', strokeThickness: 3,
     }).setOrigin(0.5).setDepth(4);
     this.forestSolids.push(new Phaser.Geom.Rectangle(BUS_FOREST_POS.x - 56, BUS_FOREST_POS.y - 22, 112, 44));
@@ -5431,7 +5486,7 @@ class Main extends Phaser.Scene {
         if (!this.nearForestShop()) { this.showToast('Подойдите ближе к Лесной лавке'); return; }
         this.openModal('forestShop');
       });
-    this.add.text(FOREST_SHOP_POS.x, FOREST_SHOP_POS.y - 44, 'ЛАВКА ЛУКОВ\n🪓 Топоры · 🏹 Сбыт', {
+    this.add.text(FOREST_SHOP_POS.x, FOREST_SHOP_POS.y - 44, 'ЛАВКА ЛУКОВ\nТопоры · Сбыт', {
       fontSize: '11px', fontStyle: 'bold', color: '#e8f5e9', stroke: '#121820', strokeThickness: 3, align: 'center',
     }).setOrigin(0.5).setDepth(4);
     this.forestSolids.push(new Phaser.Geom.Rectangle(FOREST_SHOP_POS.x - 54, FOREST_SHOP_POS.y - 28, 108, 56));
@@ -5486,7 +5541,7 @@ class Main extends Phaser.Scene {
 
   updateCityBusLabel() {
     if (!this.cityBusLabel) return;
-    this.cityBusLabel.setText(state.bowUnlocked ? '🚌 АВТОБУС В ЛЕС' : `🚌 ЛЕС\n${fmtUsd(BOW_UNLOCK_PRICE)}`);
+    this.cityBusLabel.setText(state.bowUnlocked ? 'АВТОБУС В ЛЕС' : `ЛЕС\n${fmtUsd(BOW_UNLOCK_PRICE)}`);
   }
 
   refreshBowBenches() {
@@ -5496,10 +5551,10 @@ class Main extends Phaser.Scene {
       o.lbl.setVisible(owned);
       if (!owned) return;
       const b = state.bowBenches[i];
-      if (b.ready) o.lbl.setText('🏹 ГОТОВО!').setColor('#69f0ae');
+      if (b.ready) o.lbl.setText('ЛУК ГОТОВ!').setColor('#69f0ae');
       else if (b.remainingMs > 0) {
         const s = Math.ceil(b.remainingMs / 1000);
-        o.lbl.setText(`⏳ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`).setColor('#ffe082');
+        o.lbl.setText(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`).setColor('#ffe082');
       } else {
         o.lbl.setText('Свободен').setColor('#cfd8dc');
       }
@@ -5515,6 +5570,7 @@ class Main extends Phaser.Scene {
     audio.busHorn();
     haptics.impact('medium');
     this.cameras.main.setBounds(FOREST.x, FOREST.y, FOREST.w, FOREST.h).startFollow(this.hero, true, 0.1, 0.1);
+    this.cameras.main.fadeIn(180, 12, 16, 20);
     this.hero.setPosition(BUS_FOREST_POS.x + 86, BUS_FOREST_POS.y + 10).setScale(1);
     this.applySnow();
     this.refreshBowBenches();
@@ -5529,6 +5585,9 @@ class Main extends Phaser.Scene {
     audio.busHorn();
     haptics.impact('medium');
     this.cameras.main.setBounds(0, 0, this.W, this.H).startFollow(this.hero, true, 0.1, 0.1);
+    this.cameras.main.fadeIn(180, 12, 16, 20);
+    this.treeHpBg?.setVisible(false);
+    this.treeHpFill?.setVisible(false);
     this.hero.setPosition(BUS_CITY_POS.x + 86, BUS_CITY_POS.y).setScale(1);
     this.applySnow();
     this.layoutUI();
@@ -5577,18 +5636,36 @@ class Main extends Phaser.Scene {
     this.bounceHero(0.14);
     this.spawnBurst(t.x, t.y - 6, felled ? 0x66bb6a : 0xb88456, felled ? 14 : 6, 82);
     if (felled) {
+      this.tweens.killTweensOf(t.img);
+      this.treeHpBg?.setVisible(false);
+      this.treeHpFill?.setVisible(false);
       t.respawnMs = TREE_RESPAWN_MS;
       t.img.setTexture('forestStump').setPosition(t.x, t.y + 18);
       state.wood += axe.wood;
-      this.floatText(t.x, t.y - 20, `+${axe.wood} 🪵`, '#d7a97b', true);
+      this.floatText(t.x, t.y - 20, `+${axe.wood} Древесина`, '#d7a97b', true);
       this.popHud('.hud-wood');
       this.softShake(110, 0.0025);
       this.save();
       this.updateHtmlHud();
     } else {
-      this.tweens.killTweensOf(t.img);
-      t.img.setX(t.x + (Math.random() < 0.5 ? -3 : 3));
-      this.tweens.add({ targets: t.img, x: t.x, duration: 90, ease: 'Back.easeOut' });
+      if (!this.treeHpBg) {
+        this.treeHpBg = this.add.rectangle(0, 0, 36, 6, 0x141a20, 0.92).setStrokeStyle(1, 0x455a64).setDepth(8).setVisible(false);
+        this.treeHpFill = this.add.rectangle(0, 0, 32, 4, 0x69f0ae, 1).setOrigin(0, 0.5).setDepth(8.1).setVisible(false);
+      }
+      const ratio = Math.max(0, t.hp / TREE_MAX_HP);
+      const col = ratio > 0.55 ? 0x69f0ae : ratio > 0.25 ? 0xffca28 : 0xff7043;
+      this.treeHpBg.setPosition(t.x, t.y - 36).setVisible(true);
+      this.treeHpFill!.setPosition(t.x - 16, t.y - 36).setDisplaySize(Math.max(2, Math.round(32 * ratio)), 4).setFillStyle(col, 1).setVisible(true);
+      this.treeHpTimer?.remove();
+      this.treeHpTimer = this.time.delayedCall(2200, () => {
+        this.treeHpBg?.setVisible(false);
+        this.treeHpFill?.setVisible(false);
+      });
+      if (state.vfx) {
+        this.tweens.killTweensOf(t.img);
+        t.img.setX(t.x + (Math.random() < 0.5 ? -3 : 3));
+        this.tweens.add({ targets: t.img, x: t.x, duration: 90, ease: 'Back.easeOut' });
+      }
       this.floatText(t.x, t.y - 22, `-${axe.dmg}`, '#ffe082');
     }
   }
@@ -5603,7 +5680,7 @@ class Main extends Phaser.Scene {
       audio.benchDone();
       haptics.notify('success');
       this.spawnBurst(obj.img.x, obj.img.y - 10, 0xffd54f, 12, 80);
-      this.floatText(obj.img.x, obj.img.y - 26, '+1 Лук 🏹', '#ffd54f', true);
+      this.floatText(obj.img.x, obj.img.y - 26, '+1 Лук', '#ffd54f', true);
       this.popHud('.hud-bows');
       this.refreshBowBenches();
       this.save();
@@ -6189,7 +6266,7 @@ class Main extends Phaser.Scene {
       if (bi >= 0) {
         const b = state.bowBenches[bi];
         const obj = this.bowBenchObjs[bi];
-        const lbl = b.ready ? '[E] Забрать лук 🏹' : b.remainingMs > 0 ? `Станок (${Math.ceil(b.remainingMs / 1000)}с)` : `[E] Сделать лук (${WOOD_PER_BOW} 🪵)`;
+        const lbl = b.ready ? '[E] Забрать лук' : b.remainingMs > 0 ? `Станок (${Math.ceil(b.remainingMs / 1000)}с)` : `[E] Сделать лук (${WOOD_PER_BOW} древ.)`;
         return this.showHint(lbl, obj.img.x, obj.img.y - 32, () => this.interactBowBench(bi));
       }
       const ti = this.nearForestTree();
@@ -6246,6 +6323,11 @@ class Main extends Phaser.Scene {
         const job = state.benches[this.activeBenchIdx]?.job;
         if (job && job.remainingMs > 0 && this.benchTimerEl) {
           this.benchTimerEl.textContent = this.formatBenchTimer(job.remainingMs);
+          if (this.benchProgEl) {
+            const totalEst = Math.round((7.5 * 60 * 1000) / MECHANIC_SKILLS[state.mechanic]);
+            const pct = Math.max(4, Math.min(99, Math.round((1 - job.remainingMs / Math.max(job.remainingMs, totalEst)) * 100)));
+            this.benchProgEl.style.width = `${pct}%`;
+          }
         } else if (job && job.remainingMs <= 0 && this.benchTimerEl) {
           this.renderBench();
         }
@@ -6340,6 +6422,7 @@ class Main extends Phaser.Scene {
     this.stopLockpickLoop();
     this.dragCleanup?.();
     this.benchTimerEl = undefined;
+    this.benchProgEl = undefined;
     this.parkTimerEl = undefined;
     this.invOpen = false;
     this.input.keyboard?.enableGlobalCapture();
@@ -6594,7 +6677,7 @@ class Main extends Phaser.Scene {
           b.ready = true;
           audio.benchDone();
           haptics.notify('success');
-          if (!this.menuOpen) this.showToast(`Станок луков #${i + 1} готов! Заберите лук в лесу 🏹`);
+          if (!this.menuOpen) this.showToast(`Станок луков #${i + 1} готов! Заберите лук в лесу.`);
         }
       }
     }
@@ -6671,7 +6754,8 @@ class Main extends Phaser.Scene {
     const card = this.achPopWrap.appendChild(document.createElement('div'));
     card.className = 'ach-card';
     const b = card.appendChild(document.createElement('b'));
-    b.textContent = `🏆 ${a.title}`;
+    b.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:6px';
+    b.innerHTML = `${uiIcon('trophy', 16)}<span>${a.title}</span>`;
     const s = card.appendChild(document.createElement('small'));
     s.textContent = a.reward ? `${a.desc} (+$${a.reward})` : a.desc;
     window.setTimeout(() => {
@@ -6710,7 +6794,7 @@ class Main extends Phaser.Scene {
       link.href = 'https://t.me/scrap_city_bot/play';
       link.target = '_blank';
       link.rel = 'noopener';
-      link.textContent = '⭐ Открыть в Telegram';
+      link.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${uiIcon('star', 15)}<span>Открыть в Telegram</span></span>`;
       link.style.cssText = 'display:inline-block;padding:10px 16px;background:#1565c0;color:#fff;text-decoration:none;border-radius:6px;font-weight:bold;margin-bottom:12px';
       win.appendChild(document.createElement('br'));
       this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
@@ -6720,7 +6804,7 @@ class Main extends Phaser.Scene {
     let count = 1;
     const info = win.appendChild(document.createElement('div'));
     info.style.cssText = 'margin-bottom:10px;color:#cfd8dc;font-size:13px';
-    info.textContent = `У вас боксов: ${state.cases} • Курс: 1 бокс = 1 ⭐`;
+    info.innerHTML = `<span style="display:inline-flex;align-items:center;justify-content:center;gap:6px">У вас боксов: <b>${state.cases}</b> · Курс: 1 бокс = 1 ${uiIcon('star', 14)}</span>`;
 
     const presets = win.appendChild(document.createElement('div'));
     presets.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:10px';
@@ -6761,7 +6845,7 @@ class Main extends Phaser.Scene {
 
     const updateBuy = () => {
       buyBtn.disabled = false;
-      buyBtn.textContent = `Купить ${count} бокс. за ${count} ⭐`;
+      buyBtn.innerHTML = `<span style="display:inline-flex;align-items:center;justify-content:center;gap:5px">Купить ${count} бокс. за ${count} ${uiIcon('star', 14)}</span>`;
     };
     const setCount = (v: number) => {
       count = Phaser.Math.Clamp(Math.floor(v) || 1, 1, 1000);
@@ -6961,10 +7045,12 @@ class Main extends Phaser.Scene {
         const row = listEl.appendChild(document.createElement('div'));
         const isMe = Boolean(data.me && entry.id === data.me.id) || (Boolean(ident.id) && entry.id === ident.id);
         row.className = `lb-row${entry.rank <= 3 ? ` r${entry.rank}` : ''}${isMe ? ' me' : ''}`;
-        const medal = entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : entry.rank === 3 ? '🥉' : `#${entry.rank}`;
         const rk = row.appendChild(document.createElement('span'));
         rk.className = 'lb-rank';
-        rk.textContent = medal;
+        if (entry.rank === 1) rk.innerHTML = uiIcon('medal1', 18);
+        else if (entry.rank === 2) rk.innerHTML = uiIcon('medal2', 18);
+        else if (entry.rank === 3) rk.innerHTML = uiIcon('medal3', 18);
+        else rk.textContent = `#${entry.rank}`;
         const nm = row.appendChild(document.createElement('span'));
         nm.className = 'lb-name';
         nm.textContent = entry.name;
@@ -6992,7 +7078,8 @@ class Main extends Phaser.Scene {
       const top = row.appendChild(document.createElement('div'));
       top.style.cssText = 'display:flex;justify-content:space-between;gap:8px';
       const title = top.appendChild(document.createElement('b'));
-      title.textContent = `${done ? '✓ ' : ''}${a.title}`;
+      title.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
+      title.innerHTML = `${done ? uiIcon('trophy', 15) : ''}<span>${a.title}</span>`;
       const num = top.appendChild(document.createElement('span'));
       num.textContent = `${done ? a.goal : cur}/${a.goal}`;
       const desc = row.appendChild(document.createElement('div'));
@@ -7022,7 +7109,14 @@ class Main extends Phaser.Scene {
     if (r.kind === 'money') return `$${this.dailyMoney(r.amount)}`;
     if (r.kind === 'cases') return `${r.amount} бокс`;
     if (r.kind === 'lockpicks') return r.amount === 1 ? '1 отмычка' : `${r.amount} отмычки`;
-    return 'Энергетик ⚡';
+    return 'Энергетик';
+  }
+
+  dailyIcon(r: DailyRewardDef): string {
+    if (r.kind === 'money') return uiIcon('coins', 18);
+    if (r.kind === 'cases') return invSlotIcon('cases', 18);
+    if (r.kind === 'lockpicks') return invSlotIcon('lockpicks', 18);
+    return uiIcon('bolt', 18);
   }
 
   maybeOpenDaily() {
@@ -7074,7 +7168,7 @@ class Main extends Phaser.Scene {
       const isDone = avail ? day < activeDay : (claimedToday && day <= state.daily.streak);
       const isCur = avail && day === activeDay;
       cell.className = isCur ? 'daily-cell cur' : isDone ? 'daily-cell done' : 'daily-cell';
-      cell.innerHTML = `<b>День ${day}</b><div style="margin-top:4px">${this.dailyLabel(r)}</div>`;
+      cell.innerHTML = `<b>День ${day}</b><div style="margin:5px 0 3px">${this.dailyIcon(r)}</div><div style="font-size:11px">${this.dailyLabel(r)}</div>`;
     });
 
     const claimBtn = this.btn(win, avail ? 'Забрать' : 'Получено', () => this.claimDaily(), '#2e7d32');
@@ -7978,7 +8072,7 @@ class Main extends Phaser.Scene {
     const evBadge = this.activeEvent ? ` | ${CITY_EVENTS[this.activeEvent].hud} ${evSec}с` : '';
     return (
       `Деньги: $${Math.floor(state.money)} | Рюкзак: ${this.bagWeight()}/${state.capacity} кг | $${workerRate().toFixed(1)}/с` +
-      (energySec > 0 ? ` | ⚡ ${energySec}с` : '') + evBadge + '\n' +
+      (energySec > 0 ? ` | Энергия ${energySec}с` : '') + evBadge + '\n' +
       KEYS.map(k => `${METALS[k].name}: ${this.bag[k]}`).join('  ') +
       `\n${hint}` +
       (state.detector ? '\nМеталлоискатель: видит скрытое, выше шанс золота' : '')
@@ -9242,7 +9336,7 @@ class TutorialScene extends Phaser.Scene {
         if (this.nearGarage()) this.openLockpickModal();
         else this.showNote('Подойдите ближе к воротам гаража');
       });
-    this.garageLock = this.add.text(TUT_GARAGE.x, TUT_GARAGE.y - 6, '🔒', { fontSize: '14px', color: '#fff' })
+    this.garageLock = this.add.text(TUT_GARAGE.x, TUT_GARAGE.y - 6, 'ЗАКРЫТО', { fontSize: '11px', fontStyle: 'bold', color: '#fdd835', stroke: '#000', strokeThickness: 2 })
       .setOrigin(0.5).setDepth(4);
 
     // заборы между зонами
