@@ -15,7 +15,8 @@
 - **Скрипты:** `npm run dev`, `npm run build` (`tsc --noEmit && vite build`).
 - **Основные файлы:**
   - `src/main.ts` (~10400 строк) — вся логика игры, сцены `Main` и `TutorialScene`, пиксель-арт спрайты, процедурный Web Audio звук, HTML/CSS интерфейс, сохранения.
-  - `src/firebase.ts` — интеграция Firebase Web SDK (Authentication Email/Password + Cloud Firestore облачные сейвы `users/{uid}` для веб-версии + базовый мультиплеер `presence/{playerId}` на одной карте города и леса).
+  - `src/firebase.ts` — интеграция Firebase Web SDK (Authentication Email/Password + Cloud Firestore облачные сейвы `users/{uid}` для веб-версии).
+  - `src/multiplayer.ts` — мультиплеер реального времени на **Supabase Realtime** (WebSocket Broadcast ~16 Гц + Presence с автоудалением при отключении; 0 записей в БД).
   - `index.html` — подключает `https://telegram.org/js/telegram-web-app.js`, настраивает mobile viewport и `touch-action: none`.
   - `netlify/functions/stars.ts` — Netlify Function для создания инвойсов Telegram Stars (`XTR`) и обработки webhook (`pre_checkout_query`, `/start`).
   - `netlify/functions/leaderboard.ts` — Netlify Function для глобального топа игроков (`@netlify/blobs`, топ-50, верификация Telegram `initData`).

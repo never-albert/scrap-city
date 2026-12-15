@@ -10,11 +10,8 @@ import {
   fbSaveCloudSaveNow,
   fbScheduleCloudSave,
   fbErrorText,
-  fbPushPresence,
-  fbRemovePresence,
-  fbSubscribePresence,
-  type PresenceData,
 } from './firebase';
+import { MultiplayerClient, type MpPlayer } from './multiplayer';
 
 const tg = (window as unknown as {
   Telegram?: {
@@ -3030,8 +3027,9 @@ class Main extends Phaser.Scene {
     name: string;
     level: number;
   }>();
-  presenceUnsub?: () => void;
+  mpClient?: MultiplayerClient;
   presenceLastSentAt = 0;
+  presenceLastTrackAt = 0;
   presenceLastX = -9999;
   presenceLastY = -9999;
   presenceLastPlace = '';
@@ -3108,10 +3106,11 @@ class Main extends Phaser.Scene {
     this.treeHpBg = undefined;
     this.treeHpFill = undefined;
     this.treeHpTimer = undefined;
-    this.presenceUnsub?.();
-    this.presenceUnsub = undefined;
+    this.mpClient?.disconnect();
+    this.mpClient = undefined;
     this.remotePlayers.clear();
     this.presenceLastSentAt = 0;
+    this.presenceLastTrackAt = 0;
     this.presenceLastX = -9999;
     this.presenceLastY = -9999;
     this.presenceLastPlace = '';
@@ -3181,8 +3180,7 @@ class Main extends Phaser.Scene {
         }
       });
       window.addEventListener('pagehide', () => {
-        const myId = this.getPlayerIdentity().id;
-        if (myId) fbRemovePresence(myId);
+        this.mpClient?.leaveWorld();
         if (!this.resetting) { this.checkAchievements(); saveState(true); }
       });
     }
@@ -3235,10 +3233,8 @@ class Main extends Phaser.Scene {
       if (this.dockEl) this.dockEl.style.display = 'none';
       if (this.fullEl) this.fullEl.style.display = 'none';
       if (this.hammerEl) this.hammerEl.style.display = 'none';
-      this.presenceUnsub?.();
-      this.presenceUnsub = undefined;
-      const myId = this.getPlayerIdentity().id;
-      if (myId) fbRemovePresence(myId);
+      this.mpClient?.disconnect();
+      this.mpClient = undefined;
     });
     this.buildExtras();
     this.buildForest();
@@ -6029,19 +6025,17 @@ class Main extends Phaser.Scene {
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
   }
 
-  // ---------- Базовый мультиплеер (другие игроки на карте) ----------
+  // ---------- Базовый мультиплеер (Supabase Realtime Broadcast + Presence) ----------
   initMultiplayer() {
-    this.presenceUnsub?.();
+    this.mpClient?.disconnect();
     const mySafeId = () => this.getPlayerIdentity().id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
-    this.presenceUnsub = fbSubscribePresence((players: PresenceData[]) => {
+    this.mpClient = new MultiplayerClient((players: MpPlayer[]) => {
       if (!this.scene.isActive() || !this.hero) return;
       const mine = mySafeId();
-      const now = Date.now();
       const seen = new Set<string>();
       for (let i = 0; i < players.length; i++) {
         const p = players[i];
         if (!p.id || p.id === mine) continue;
-        if (now - p.updatedAt > 28000) continue;
         seen.add(p.id);
         const existing = this.remotePlayers.get(p.id);
         if (existing) {
@@ -6080,9 +6074,12 @@ class Main extends Phaser.Scene {
         }
       });
     });
+    const id = this.getPlayerIdentity().id;
+    if (id) this.mpClient.connect(id);
   }
 
   syncPresence() {
+    if (!this.mpClient) return;
     const now = Date.now();
     const ident = this.getPlayerIdentity();
     if (!ident.id) return;
@@ -6091,19 +6088,21 @@ class Main extends Phaser.Scene {
     if (!inPublic) {
       if (this.presenceLastPlace === 'city' || this.presenceLastPlace === 'forest') {
         this.presenceLastPlace = place;
-        fbRemovePresence(ident.id);
+        this.mpClient.leaveWorld();
       }
       return;
     }
-    const moved = Math.hypot(this.hero.x - this.presenceLastX, this.hero.y - this.presenceLastY) > 2;
+    const moved = Math.hypot(this.hero.x - this.presenceLastX, this.hero.y - this.presenceLastY) > 1.5;
     const changedPlace = this.presenceLastPlace !== place;
     const elapsed = now - this.presenceLastSentAt;
-    if (changedPlace || (moved && elapsed >= 80) || elapsed >= 10000) {
+    const needTrack = changedPlace || now - this.presenceLastTrackAt >= 8000;
+    if (changedPlace || (moved && elapsed >= 60) || needTrack) {
       this.presenceLastSentAt = now;
+      if (needTrack) this.presenceLastTrackAt = now;
       this.presenceLastX = this.hero.x;
       this.presenceLastY = this.hero.y;
       this.presenceLastPlace = place;
-      fbPushPresence({
+      this.mpClient.sendPos({
         id: ident.id,
         name: ident.name,
         x: this.hero.x,
@@ -6112,7 +6111,7 @@ class Main extends Phaser.Scene {
         dir: this.heroDir,
         level: state.level,
         updatedAt: now,
-      });
+      }, needTrack);
     }
   }
 
