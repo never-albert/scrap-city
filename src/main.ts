@@ -921,13 +921,28 @@ const BUYER_POS = { x: 844, y: 608 };
 const LOCKED_MODALS = new Set(['lockpick', 'case', 'menu', 'door', 'saveIO', 'donate', 'leaderboard', 'admin']);
 const GRID_CELL = 400;
 
-type InvKey = MetalKey | 'cases' | 'lockpicks';
-interface StorageStock extends Stock { cases: number; lockpicks: number }
-const emptyStorage = (): StorageStock => ({ iron: 0, alu: 0, copper: 0, rare: 0, cases: 0, lockpicks: 0 });
-const INV_KEYS: InvKey[] = [...KEYS, 'cases', 'lockpicks'];
+type InvKey = MetalKey | 'cases' | 'lockpicks' | 'wood' | 'bows';
+interface StorageStock extends Stock { cases: number; lockpicks: number; wood: number; bows: number }
+const emptyStorage = (): StorageStock => ({ iron: 0, alu: 0, copper: 0, rare: 0, cases: 0, lockpicks: 0, wood: 0, bows: 0 });
+const INV_KEYS: InvKey[] = [...KEYS, 'cases', 'lockpicks', 'wood', 'bows'];
+const INV_NAMES: Record<InvKey, string> = {
+  iron: 'Железо', alu: 'Алюминий', copper: 'Медь', rare: 'Золото',
+  cases: 'Бокс', lockpicks: 'Отмычка', wood: 'Древесина', bows: 'Лук',
+};
+function invSlotIcon(k: InvKey, size = 24): string {
+  const s = `width="${size}" height="${size}"`;
+  if (k === 'cases') return `<svg ${s} viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="#ef6c00" stroke="#ffe0b2" stroke-width="1.5"/><line x1="3" y1="11" x2="21" y2="11" stroke="#ffe0b2" stroke-width="1.5"/><rect x="10" y="9" width="4" height="4" fill="#fff"/></svg>`;
+  if (k === 'lockpicks') return `<svg ${s} viewBox="0 0 24 24"><path d="M5 17L15 7l2-3 2 2-3 2-1 2-8 8z" fill="#cfd8dc" stroke="#fdd835" stroke-width="1.5"/></svg>`;
+  if (k === 'wood') return `<svg ${s} viewBox="0 0 24 24"><rect x="3" y="8" width="14" height="9" rx="2" fill="#8d5a32" stroke="#d7a97b" stroke-width="1.4"/><ellipse cx="17.5" cy="12.5" rx="3.2" ry="4.5" fill="#d7a97b" stroke="#6d4c41" stroke-width="1.4"/><ellipse cx="17.5" cy="12.5" rx="1.4" ry="2" fill="none" stroke="#8d5a32" stroke-width="1"/><line x1="6" y1="11" x2="12" y2="11" stroke="#5d3a1a" stroke-width="1.2"/><line x1="5" y1="14.5" x2="11" y2="14.5" stroke="#5d3a1a" stroke-width="1.2"/></svg>`;
+  if (k === 'bows') return `<svg ${s} viewBox="0 0 24 24"><path d="M7 4C15 5 18 9 18 12s-3 7-11 8" fill="none" stroke="#c88a4b" stroke-width="2.6" stroke-linecap="round"/><line x1="7" y1="4.5" x2="7" y2="19.5" stroke="#eceff1" stroke-width="1.2"/><line x1="5" y1="12" x2="20" y2="12" stroke="#ffd54f" stroke-width="1.6"/><polygon points="21,12 17.5,9.5 17.5,14.5" fill="#ffd54f"/></svg>`;
+  if (k === 'iron') return `<svg ${s} viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="10" rx="2" fill="#8a8f98" stroke="#cfd8dc" stroke-width="1.5"/><circle cx="9" cy="13" r="2.5" fill="#455a64"/></svg>`;
+  if (k === 'alu') return `<svg ${s} viewBox="0 0 24 24"><polygon points="5,18 3,9 12,4 21,9 19,18" fill="#cfd8dc" stroke="#fff" stroke-width="1.5"/></svg>`;
+  if (k === 'copper') return `<svg ${s} viewBox="0 0 24 24"><circle cx="10" cy="13" r="6" fill="#d2691e" stroke="#ffcc80" stroke-width="1.5"/><circle cx="15" cy="12" r="5" fill="#e67e22" stroke="#ffcc80" stroke-width="1.5"/><circle cx="15" cy="12" r="2" fill="#263238"/></svg>`;
+  return `<svg ${s} viewBox="0 0 24 24"><polygon points="4,18 7,7 17,7 20,18" fill="#ffd700" stroke="#fff59d" stroke-width="1.5"/></svg>`;
+}
 const itemWeight = (k: InvKey) => (k === 'cases' ? CASE_WEIGHT : k === 'lockpicks' ? LOCKPICK_WEIGHT : 1);
 const storageWeight = (st: StorageStock) =>
-  KEYS.reduce((s, k) => s + (st[k] || 0), 0) + (st.cases || 0) * CASE_WEIGHT + (st.lockpicks || 0) * LOCKPICK_WEIGHT;
+  KEYS.reduce((s, k) => s + (st[k] || 0), 0) + (st.cases || 0) * CASE_WEIGHT + (st.lockpicks || 0) * LOCKPICK_WEIGHT + (st.wood || 0) + (st.bows || 0);
 
 interface Worker { name: string; speed: number; total: number; detector: boolean }
 interface BenchJob { heavy: number; remainingMs: number }
@@ -1070,10 +1085,10 @@ function sanitizeStock(raw: unknown, flagIssue: () => void): Stock {
 
 function sanitizeStorage(raw: unknown, flagIssue: () => void): StorageStock {
   const base = sanitizeStock(raw, flagIssue);
-  const out: StorageStock = { ...base, cases: 0, lockpicks: 0 };
+  const out: StorageStock = { ...base, cases: 0, lockpicks: 0, wood: 0, bows: 0 };
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const obj = raw as Record<string, unknown>;
-    (['cases', 'lockpicks'] as const).forEach(k => {
+    (['cases', 'lockpicks', 'wood', 'bows'] as const).forEach(k => {
       const v = obj[k];
       if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
         out[k] = Math.min(100000, Math.floor(v));
@@ -2373,8 +2388,8 @@ function injectUiStyles() {
       .tut-hire{pointer-events:auto;font:inherit;font-weight:700;font-size:14px;padding:10px 16px;background:#2e7d32;color:#fff;border:1px solid #66bb6a;border-radius:8px;cursor:pointer;box-shadow:0 4px 14px #0007}
       .tut-note{pointer-events:auto;max-width:min(540px,100%);box-sizing:border-box;padding:9px 14px;background:rgba(27,94,32,0.92);backdrop-filter:blur(4px);border:1px solid #66bb6a;border-radius:8px;font-size:13px;font-weight:600;text-align:center;white-space:pre-line;cursor:pointer;box-shadow:0 6px 18px #0008}
       @media (max-height:450px){.tut-top{top:4px;gap:3px}.tut-bot{bottom:6px;gap:4px}.tut-box{padding:6px 10px}.tut-head{font-size:11px;margin-bottom:2px}.tut-text{font-size:12px;line-height:1.2}.tut-skip{font-size:11px;padding:3px 7px}.tut-hud{font-size:11px;padding:3px 8px}.tut-hire{font-size:12px;padding:6px 10px}.tut-note{font-size:12px;padding:5px 10px}}
-      .full-pill{position:fixed;left:50%;bottom:48px;transform:translateX(-50%);z-index:11;display:none;background:rgba(183,28,28,0.92);backdrop-filter:blur(4px);border:1px solid #ff8a80;border-radius:8px;padding:6px 14px;font:700 13px 'Segoe UI',system-ui,sans-serif;color:#fff;text-align:center;pointer-events:none;box-shadow:0 4px 14px #0008}
-      @media (max-width:480px){.full-pill{bottom:44px;font-size:12px;padding:5px 10px}}
+      .full-pill{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:11;display:none;background:rgba(183,28,28,0.92);backdrop-filter:blur(4px);border:1px solid #ff8a80;border-radius:8px;padding:6px 14px;font:700 13px 'Segoe UI',system-ui,sans-serif;color:#fff;text-align:center;pointer-events:none;box-shadow:0 4px 14px #0008}
+      @media (max-width:480px){.full-pill{bottom:84px;font-size:12px;padding:5px 10px}}
       .toast-wrap{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:30;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;max-width:min(360px,92vw);font-family:'Segoe UI',system-ui,sans-serif}
       .toast-item{pointer-events:auto;width:max-content;max-width:100%;box-sizing:border-box;padding:10px 14px;background:rgba(20,27,34,0.94);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;border:1px solid #2e7d32;border-left:4px solid #69f0ae;border-radius:8px;font-size:14px;font-weight:600;text-align:center;white-space:pre-line;cursor:pointer;box-shadow:0 8px 24px #0009;transition:opacity .35s,transform .35s}
       .menu-page{position:fixed;inset:0;z-index:15;display:none;flex-direction:column;justify-content:flex-start;align-items:flex-start;padding:clamp(28px,6vw,64px) clamp(24px,6vw,72px);box-sizing:border-box;background:linear-gradient(180deg,#12171c 0%,#1c242c 62%,#141a20 100%);font-family:'Segoe UI',system-ui,sans-serif;color:#fff;user-select:none;overflow:hidden}
@@ -2463,8 +2478,18 @@ function injectUiStyles() {
       @keyframes lvlPop{0%{transform:translateX(-50%) scale(1)}40%{transform:translateX(-50%) scale(1.07);filter:brightness(1.25)}100%{transform:translateX(-50%) scale(1)}}
       .hud-pop{animation:hudPop .2s ease-out}
       .lvl-bar.hud-pop{animation:lvlPop .24s ease-out}
-      .dock-btn:active,.shop-toggle:active,.shop-row.can:active,.inv button:active:not(:disabled),.set-btn:active{transform:scale(0.97)}
-      @media (max-width:480px){.hud-bar{padding:4px 6px;gap:4px}.hud-pill{font-size:11px;padding:2px 6px}.hud-bag{font-size:11px;padding:2px 6px}.hud-bag-bar{width:34px}.shop-list{width:min(250px,calc(100vw - 16px))}.dock{bottom:38px}.dock-btn{padding:7px 10px;font-size:12px}.lvl-bar{bottom:6px;padding:3px 8px}.lvl-txt{font-size:11px}}
+      .dock-btn:active,.shop-toggle:active,.shop-row.can:active,.inv button:active:not(:disabled),.set-btn:active,.hb-slot:active{transform:scale(0.96)}
+      .hotbar{position:fixed;left:50%;bottom:42px;transform:translateX(-50%);z-index:10;display:none;align-items:center;gap:4px;background:rgba(16,22,28,0.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #2e3b48;border-radius:10px;padding:4px;box-shadow:0 6px 18px #0008;font-family:'Segoe UI',system-ui,sans-serif;user-select:none}
+      .hb-slot{width:42px;height:42px;border-radius:7px;background:#1c252c;border:1.5px solid #37474f;cursor:pointer;position:relative;display:flex;align-items:center;justify-content:center;padding:0;color:#fff;transition:transform .1s,border-color .12s,background .12s,opacity .12s}
+      .hb-slot:hover{border-color:#78909c;background:#24313b}
+      .hb-slot.active{border-color:#69f0ae;background:#203634;box-shadow:0 0 10px rgba(105,240,174,0.32);transform:translateY(-2px)}
+      .hb-slot.empty{opacity:.44}
+      .hb-slot.active.empty{opacity:.78}
+      .hb-key{position:absolute;top:2px;left:4px;font-size:9px;font-weight:700;color:#90a4ae;line-height:1;pointer-events:none}
+      .hb-cnt{position:absolute;right:3px;bottom:2px;font-size:10px;font-weight:800;color:#fff;line-height:1;text-shadow:0 1px 2px #000,0 0 4px #000;pointer-events:none}
+      .hb-tip{position:fixed;left:50%;bottom:94px;transform:translateX(-50%);z-index:11;display:none;background:rgba(16,22,28,0.92);border:1px solid #455a64;border-radius:6px;padding:3px 10px;font:700 12px 'Segoe UI',system-ui,sans-serif;color:#eceff1;pointer-events:none;white-space:nowrap;box-shadow:0 3px 10px #0008}
+      @media (max-width:600px){.hotbar{bottom:34px;padding:3px;gap:3px}.hb-slot{width:34px;height:34px;border-radius:6px}.hb-slot svg{width:19px;height:19px}.hb-key{font-size:8px;left:3px}.hb-cnt{font-size:9px;right:2px}.hb-tip{bottom:78px;font-size:11px}.dock{bottom:84px}}
+      @media (max-width:480px){.hud-bar{padding:4px 6px;gap:4px}.hud-pill{font-size:11px;padding:2px 6px}.hud-bag{font-size:11px;padding:2px 6px}.hud-bag-bar{width:34px}.shop-list{width:min(250px,calc(100vw - 16px))}.dock{bottom:82px}.dock-btn{padding:7px 10px;font-size:12px}.lvl-bar{bottom:6px;padding:3px 8px}.lvl-txt{font-size:11px}}
       .set-row{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#242f38;border:1px solid #37474f;border-radius:6px;padding:10px 12px;flex-wrap:wrap}
       .set-row-info{display:flex;flex-direction:column;gap:2px}
       .set-row-info b{font-size:15px}
@@ -2571,6 +2596,12 @@ class Main extends Phaser.Scene {
   shopDefs: { title: string; sub: () => string; price: () => string; done: () => boolean; can: () => boolean; buy: () => void }[] = [];
   shopRows: { btn: HTMLButtonElement; sub: HTMLElement; price: HTMLElement }[] = [];
   lvlEl!: HTMLDivElement;
+  hotbarEl!: HTMLDivElement;
+  hotbarSlots: HTMLButtonElement[] = [];
+  hotbarTipEl!: HTMLDivElement;
+  hotbarIdx = 0;
+  hotbarTipTimer?: number;
+  lastHotbarSnap = '';
   dockEl!: HTMLDivElement;
   dockActBtn!: HTMLButtonElement;
   dockTreeBtn!: HTMLButtonElement;
@@ -2777,6 +2808,8 @@ class Main extends Phaser.Scene {
     this.events.once('shutdown', () => {
       if (this.hudRoot) this.hudRoot.style.display = 'none';
       if (this.lvlEl) this.lvlEl.style.display = 'none';
+      if (this.hotbarEl) this.hotbarEl.style.display = 'none';
+      if (this.hotbarTipEl) this.hotbarTipEl.style.display = 'none';
       if (this.dockEl) this.dockEl.style.display = 'none';
       if (this.fullEl) this.fullEl.style.display = 'none';
       if (this.hammerEl) this.hammerEl.style.display = 'none';
@@ -2919,6 +2952,27 @@ class Main extends Phaser.Scene {
       document.body.appendChild(this.lvlEl);
     }
 
+    if (!this.hotbarEl) {
+      this.hotbarEl = document.createElement('div');
+      this.hotbarEl.className = 'hotbar';
+      document.body.appendChild(this.hotbarEl);
+      this.hotbarSlots = INV_KEYS.map((k, idx) => {
+        const b = this.hotbarEl.appendChild(document.createElement('button'));
+        b.className = 'hb-slot';
+        b.title = `${INV_NAMES[k]} (${idx + 1})`;
+        b.onclick = () => {
+          if (this.settingsOpen || this.pauseOpen || this.menuOpen || this.invOpen) return;
+          this.selectHotbar(idx, true);
+        };
+        return b;
+      });
+    }
+    if (!this.hotbarTipEl) {
+      this.hotbarTipEl = document.createElement('div');
+      this.hotbarTipEl.className = 'hb-tip';
+      document.body.appendChild(this.hotbarTipEl);
+    }
+
     if (!this.dockEl) {
       this.dockEl = document.createElement('div');
       this.dockEl.className = 'dock';
@@ -3031,6 +3085,9 @@ class Main extends Phaser.Scene {
     if (this.hudRoot) this.hudRoot.style.display = inWorld ? 'flex' : 'none';
     if (this.dockEl) this.dockEl.style.display = inPlay ? 'flex' : 'none';
     if (this.lvlEl) this.lvlEl.style.display = inPlay ? 'flex' : 'none';
+    if (this.hotbarEl) this.hotbarEl.style.display = inPlay ? 'flex' : 'none';
+    if (!inPlay && this.hotbarTipEl) this.hotbarTipEl.style.display = 'none';
+    if (inPlay) this.updateHotbar();
     this.updateHammerBtn();
     this.updateBenchZone();
     this.night?.setSize(this.scale.width, this.scale.height);
@@ -3626,6 +3683,12 @@ class Main extends Phaser.Scene {
           if (this.placing) { this.cancelPlacing(); return; }
           if (this.buildMenuOpen) this.closeBuildMenu();
           else this.openBuildMenu();
+          return;
+        }
+        if (/^Digit[1-8]$/.test(e.code)) {
+          if (this.menuOpen || this.settingsOpen || this.pauseOpen || this.invOpen || this.buildMenuOpen) return;
+          if (this.place !== 'city' && this.place !== 'flat' && this.place !== 'forest') return;
+          this.selectHotbar(Number(e.code.slice(5)) - 1, false);
           return;
         }
         if (e.key !== 'Escape') return;
@@ -5774,6 +5837,58 @@ class Main extends Phaser.Scene {
     document.querySelectorAll('.inv-ghost').forEach(g => g.remove());
   }
 
+  getInvCount(k: InvKey): number {
+    if (k === 'cases') return state.cases;
+    if (k === 'lockpicks') return state.lockpicks;
+    if (k === 'wood') return state.wood;
+    if (k === 'bows') return state.bows;
+    return this.bag[k];
+  }
+
+  selectHotbar(idx: number, fromClick = false) {
+    if (idx < 0 || idx >= INV_KEYS.length) return;
+    const prev = this.hotbarIdx;
+    this.hotbarIdx = idx;
+    this.lastHotbarSnap = '';
+    this.updateHotbar();
+    haptics.select();
+    const k = INV_KEYS[idx];
+    const cnt = this.getInvCount(k);
+    if (this.hotbarTipEl) {
+      let extra = '';
+      if (k === 'bows' && cnt > 0) extra = ` · ${fmtUsd(cnt * BOW_SELL_PRICE)}`;
+      else if (k === 'cases' && cnt > 0) extra = ' · клик открыть';
+      else if (k !== 'cases' && k !== 'lockpicks' && k !== 'wood' && k !== 'bows' && cnt > 0) extra = ` · ~$${Math.round(cnt * METALS[k].price)}`;
+      this.hotbarTipEl.textContent = `${INV_NAMES[k]}: ${cnt}${extra}`;
+      this.hotbarTipEl.style.display = 'block';
+      window.clearTimeout(this.hotbarTipTimer);
+      this.hotbarTipTimer = window.setTimeout(() => {
+        if (this.hotbarTipEl) this.hotbarTipEl.style.display = 'none';
+      }, 1500);
+    }
+    if (fromClick && k === 'cases' && cnt > 0 && prev === idx) {
+      this.openCase();
+    } else if (fromClick && k === 'bows' && this.nearForestShop()) {
+      this.openModal('forestShop');
+    }
+  }
+
+  updateHotbar() {
+    if (!this.hotbarEl || !this.hotbarSlots.length) return;
+    const counts = INV_KEYS.map(k => this.getInvCount(k));
+    const snap = `${this.hotbarIdx}|${counts.join(',')}`;
+    if (snap === this.lastHotbarSnap) return;
+    this.lastHotbarSnap = snap;
+    const fmtCnt = (n: number) => n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+    INV_KEYS.forEach((k, idx) => {
+      const b = this.hotbarSlots[idx];
+      const cnt = counts[idx];
+      b.className = `hb-slot${idx === this.hotbarIdx ? ' active' : ''}${cnt <= 0 ? ' empty' : ''}`;
+      b.title = `${INV_NAMES[k]}: ${cnt} (${idx + 1})`;
+      b.innerHTML = `<span class="hb-key">${idx + 1}</span>${invSlotIcon(k, 22)}${cnt > 0 ? `<span class="hb-cnt">${fmtCnt(cnt)}</span>` : ''}`;
+    });
+  }
+
   transfer(toBox: boolean, key: InvKey, amount: number) {
     if (this.invBox === null) return;
     const box = this.storageStock(this.invBox);
@@ -5784,13 +5899,17 @@ class Main extends Phaser.Scene {
       ? (toBox ? state.cases : box.cases)
       : key === 'lockpicks'
         ? (toBox ? state.lockpicks : box.lockpicks)
-        : (toBox ? this.bag[key] : box[key]);
+        : key === 'wood'
+          ? (toBox ? state.wood : box.wood)
+          : key === 'bows'
+            ? (toBox ? state.bows : box.bows)
+            : (toBox ? this.bag[key] : box[key]);
     let maxFit: number;
     if (toBox) {
       const freeKg = Math.max(0, cap - storageWeight(box));
       maxFit = Math.floor(freeKg / w);
-    } else if (key === 'cases' || key === 'lockpicks') {
-      // боксы и отмычки не занимают килограммы в рюкзаке игрока
+    } else if (key === 'cases' || key === 'lockpicks' || key === 'wood' || key === 'bows') {
+      // боксы, отмычки, древесина и луки не занимают килограммы металлолома в рюкзаке игрока
       maxFit = avail;
     } else {
       maxFit = Math.max(0, state.capacity - this.bagWeight());
@@ -5803,11 +5922,18 @@ class Main extends Phaser.Scene {
     } else if (key === 'lockpicks') {
       if (toBox) { state.lockpicks -= n; box.lockpicks += n; }
       else { box.lockpicks -= n; state.lockpicks += n; }
+    } else if (key === 'wood') {
+      if (toBox) { state.wood -= n; box.wood += n; }
+      else { box.wood -= n; state.wood += n; }
+    } else if (key === 'bows') {
+      if (toBox) { state.bows -= n; box.bows += n; }
+      else { box.bows -= n; state.bows += n; }
     } else {
       if (toBox) { this.bag[key] -= n; box[key] += n; }
       else { box[key] -= n; this.bag[key] += n; }
     }
     this.save();
+    this.updateHotbar();
     this.renderInventory();
   }
 
@@ -5823,21 +5949,10 @@ class Main extends Phaser.Scene {
     xBtn.textContent = '✕';
     xBtn.onclick = () => this.closeInventory();
 
-    const bagView: StorageStock = { ...this.bag, cases: state.cases, lockpicks: state.lockpicks };
-    const bagValue = Math.round(KEYS.reduce((s, k) => s + this.bag[k] * METALS[k].price, 0));
-    const slotIcon = (k: InvKey) => {
-      if (k === 'cases') return `<svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="#ef6c00" stroke="#ffe0b2" stroke-width="1.5"/><line x1="3" y1="11" x2="21" y2="11" stroke="#ffe0b2" stroke-width="1.5"/><rect x="10" y="9" width="4" height="4" fill="#fff"/></svg>`;
-      if (k === 'lockpicks') return `<svg width="24" height="24" viewBox="0 0 24 24"><path d="M5 17L15 7l2-3 2 2-3 2-1 2-8 8z" fill="#cfd8dc" stroke="#fdd835" stroke-width="1.5"/></svg>`;
-      if (k === 'iron') return `<svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="10" rx="2" fill="#8a8f98" stroke="#cfd8dc" stroke-width="1.5"/><circle cx="9" cy="13" r="2.5" fill="#455a64"/></svg>`;
-      if (k === 'alu') return `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="5,18 3,9 12,4 21,9 19,18" fill="#cfd8dc" stroke="#fff" stroke-width="1.5"/></svg>`;
-      if (k === 'copper') return `<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="10" cy="13" r="6" fill="#d2691e" stroke="#ffcc80" stroke-width="1.5"/><circle cx="15" cy="12" r="5" fill="#e67e22" stroke="#ffcc80" stroke-width="1.5"/><circle cx="15" cy="12" r="2" fill="#263238"/></svg>`;
-      return `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="4,18 7,7 17,7 20,18" fill="#ffd700" stroke="#fff59d" stroke-width="1.5"/></svg>`;
-    };
-    const itemName: Record<InvKey, string> = {
-      iron: 'Железо', alu: 'Алюминий', copper: 'Медь', rare: 'Золото', cases: 'Бокс', lockpicks: 'Отмычка',
-    };
+    const bagView: StorageStock = { ...this.bag, cases: state.cases, lockpicks: state.lockpicks, wood: state.wood, bows: state.bows };
+    const bagValue = Math.round(KEYS.reduce((s, k) => s + this.bag[k] * METALS[k].price, 0)) + state.bows * BOW_SELL_PRICE;
     const slotHtml = (k: InvKey, count: number) =>
-      `${slotIcon(k)}<span>${itemName[k]}</span><b>${count}</b>`;
+      `${invSlotIcon(k, 24)}<span>${INV_NAMES[k]}</span><b>${count}</b>`;
     const grid = (title: string, extra: string, stock: StorageStock, side: 'bag' | 'box') => {
       const sec = win.appendChild(document.createElement('div'));
       sec.className = 'inv-sec';
@@ -5864,7 +5979,7 @@ class Main extends Phaser.Scene {
         }
       }
     };
-    grid(`Рюкзак: ${this.bagWeight()}/${state.capacity} кг`, bagValue > 0 ? `~$${bagValue}` : '', bagView, 'bag');
+    grid(`Рюкзак: ${this.bagWeight()}/${state.capacity} кг`, bagValue > 0 ? `~${fmtUsd(bagValue)}` : '', bagView, 'bag');
     const activeBox = this.invBox !== null ? this.storageStock(this.invBox) : null;
     if (this.invBox !== null && activeBox) {
       const cap = this.storageCap(this.invBox);
@@ -8369,6 +8484,7 @@ class Main extends Phaser.Scene {
     }
     if (!this.caseSpinning) this.updateFullSignal();
     this.drawLevel();
+    this.updateHotbar();
     this.flushHudPops();
     this.updateFeel(safeDt);
     if (!this.menuOpen && !this.pauseOpen && !this.settingsOpen) this.updateFactoryConveyors(safeDt);
