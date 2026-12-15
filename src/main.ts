@@ -2611,7 +2611,6 @@ class Main extends Phaser.Scene {
   hotbarIdx = 0;
   hotbarTipTimer?: number;
   lastHotbarSnap = '';
-  lastHudUpdateAt = 0;
   dockEl!: HTMLDivElement;
   dockActBtn!: HTMLButtonElement;
   dockTreeBtn!: HTMLButtonElement;
@@ -2946,7 +2945,7 @@ class Main extends Phaser.Scene {
           audio.buy();
           haptics.impact('light');
           this.save();
-          this.updateHtmlHud(true);
+          this.updateHtmlHud();
           this.popHud('.hud-pill.money');
         } else if (!d.done()) {
           audio.error();
@@ -3011,11 +3010,8 @@ class Main extends Phaser.Scene {
     }
   }
 
-  updateHtmlHud(force = false) {
+  updateHtmlHud() {
     if (!this.hudBar) return;
-    const now = performance.now();
-    if (!force && now - this.lastHudUpdateAt < 120) return;
-    this.lastHudUpdateAt = now;
     const w = this.scale.width;
     const narrow = w < 600;
     const compact = w < 420;
@@ -3108,7 +3104,7 @@ class Main extends Phaser.Scene {
     this.updateBenchZone();
     this.night?.setSize(this.scale.width, this.scale.height);
     this.nightVignette?.setDisplaySize(this.scale.width, this.scale.height);
-    if (inWorld) this.updateHtmlHud(true);
+    if (inWorld) this.updateHtmlHud();
     if (this.joyPointerId === null) this.resetJoyVisual();
     if (tg?.BackButton) {
       if (this.menuOpen) tg.BackButton.hide?.();
@@ -6343,7 +6339,7 @@ class Main extends Phaser.Scene {
       state.money = Math.floor(val);
       this.save();
       this.syncLeaderboard(true);
-      this.updateHtmlHud(true);
+      this.updateHtmlHud();
       if (this.menuEl && this.menuOpen) {
         const meta = this.menuEl.querySelector('.menu-meta');
         if (meta) meta.innerHTML = `Ур. ${state.level} • $${Math.floor(state.money)}<br>Бригада: ${state.workers} чел.`;
