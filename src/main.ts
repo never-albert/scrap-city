@@ -127,152 +127,138 @@ function renderSpriteSheet(scene: Phaser.Scene, frames: number[][][], palette: (
     ?.setFilter(Phaser.Textures.FilterMode.NEAREST);
 }
 
-// Главный герой (18x24 арт-пикселей, 4 кадра): цельный компактный зимний сборщик
-// Вязаная шапка-бини с фонариком, бордовый шарф, оливковый бомбер, плотно сидящий рюкзак, тяжёлые ботинки
+// Главный герой (16x22 арт-пикселей, 4 кадра): перерисован с нуля — чистый симметричный 3/4 силуэт
+// Вязаная шапка-бини со встроенным фонариком, бордовый шарф, оливковая куртка-парка, тёмные штаны и ботинки
 const HERO_CHAR_PALETTE: Record<string, string> = {
   '.': '',
   'o': '#161c26', // чёткий тёмный контур
   's': 'rgba(12,18,28,0.34)', // тень на земле
-  'H': '#4c607a', // шапка блик
-  'h': '#303f54', // шапка основная
-  'd': '#1f2836', // шапка тень / ремешок
-  'L': '#fff7c2', // линза фонарика
-  'l': '#ffca45', // ободок / свет фонарика
-  'M': '#9eb1c6', // металл / корпус фонарика
-  'S': '#ffe2c4', // кожа блик
+  'H': '#4f6582', // шапка блик
+  'h': '#324259', // шапка основная
+  'd': '#1f2938', // шапка отворот / тень
+  'L': '#fff8c4', // линза фонарика (вровень со лбом)
+  'l': '#ffca45', // ободок фонарика / пряжка
+  'S': '#ffe3c6', // кожа блик
   'f': '#f4c69c', // кожа основная
   'g': '#d69c70', // кожа тень
-  'e': '#e68c7e', // румянец
+  'e': '#e68c7e', // лёгкий румянец
   'w': '#ffffff', // блик в глазах
-  'R': '#d9554e', // шарф блик
+  'R': '#db564f', // шарф блик
   'r': '#a82f34', // шарф основной
   'v': '#6b1a22', // шарф тень
-  'K': '#b38252', // рюкзак блик
-  'k': '#805734', // рюкзак основной
-  'm': '#52361e', // рюкзак тень
-  'c': '#cc7b35', // медная трубка в рюкзаке
-  'y': '#e5be4e', // пряжка / замок молнии
-  'G': '#75945c', // оливковый бомбер блик
-  'j': '#526b42', // оливковый бомбер основной
-  'n': '#34472a', // оливковый бомбер тень
-  'u': '#273325', // манжеты / резинка
+  'G': '#78965f', // оливковая куртка блик
+  'j': '#526b42', // оливковая куртка основная
+  'n': '#35472b', // оливковая куртка тень
+  'u': '#263324', // манжеты / низ куртки
   'z': '#26303d', // молния / перчатки
   'P': '#4b5b6e', // штаны блик
   'p': '#323e4d', // штаны основные
   'q': '#1f2733', // штаны тень
-  'T': '#57453b', // ботинок блик
+  'T': '#59463c', // ботинок блик
   't': '#2e241f', // ботинок основной
   'x': '#1a1514', // подошва
 };
 
 const HERO_ART_FRAMES: string[][] = [
-  // Кадр 0: Idle (цельная плотная стойка)
+  // Кадр 0: Idle (ровная симметричная стойка)
   [
-    '..................',
-    '......oooooo......',
-    '.....oHHhhHho.....',
-    '....oHHhhhhHho....',
-    '....oodddddMLLo...',
-    '....oHhhHhdMLLlo..',
-    '....oodddddMllo...',
-    '.....ofSSfffgo....',
-    '.....offwofwoo....',
-    '.....ofefoffeo....',
-    '...oo.oRRrrvoo....',
-    '..ocMorRrrvvvvo...',
-    '..oKKkorvoGjjjoo..',
-    '..oKkkkoGGjjzjjoo.',
-    '..oKykkkoGjjzyjnzo',
-    '..oKkmkkoGjjzjnnzo',
-    '...okmkkouuuzuuoo.',
-    '....ooooPPppqppo..',
-    '.......oPpppqqpo..',
-    '.......oPpo.oqpo..',
-    '.......oTto.oTto..',
-    '......oTTto.oTTto.',
-    '......oxxxo.oxxxo.',
-    '.....sssssssssss..',
+    '................',
+    '.....oooooo.....',
+    '....oHHhhHho....',
+    '...oHHhhhhHho...',
+    '...odddLLdddo...',
+    '...oHhdLLdhHo...',
+    '....ofSSSSfo....',
+    '....ofwoowfo....',
+    '....ofeffeeo....',
+    '....oorRRroo....',
+    '...ooRrRRrrvo...',
+    '..oGGjrvvjGGno..',
+    '..oGjjjzzjjjno..',
+    '..oGjjjzljjjno..',
+    '..ozjjjzzjjnzo..',
+    '..ooouuuuuuooo..',
+    '....oPPppqpo....',
+    '....oPpppqqo....',
+    '....oPpo.oqo....',
+    '....oTto.oTto...',
+    '....oxxo.oxxo...',
+    '...ssssssssss...',
   ],
-  // Кадр 1: Шаг правой ногой (+1px подъём, взмах рук, шарф колышется)
+  // Кадр 1: Шаг правой (+1px подъём, ровный взмах рук и ног)
   [
-    '......oooooo......',
-    '.....oHHhhHho.....',
-    '....oHHhhhhHho....',
-    '....oodddddMLLo...',
-    '....oHhhHhdMLLlo..',
-    '....oodddddMllo...',
-    '.....ofSSfffgo....',
-    '.....offwofwoo....',
-    '.....ofefoffeo....',
-    '...oo.oRRrrvoo....',
-    '..ocMorRrrvvvvo...',
-    '..oKKkvrvoGjjjoo..',
-    '..oKkkkoGGjjzjjoo.',
-    '..oKykkkoGjjzyjjzo',
-    '..oKkmkkoGjjzjnoo.',
-    '...okmkkouuuzuuo..',
-    '....oooPPppqqppo..',
-    '......oPPpo.oqqpo.',
-    '.....oPppo...oqpo.',
-    '.....oTTto...oTto.',
-    '.....oxxxo..oTTto.',
-    '............oxxxo.',
-    '....ssssssssssss..',
-    '..................',
+    '.....oooooo.....',
+    '....oHHhhHho....',
+    '...oHHhhhhHho...',
+    '...odddLLdddo...',
+    '...oHhdLLdhHo...',
+    '....ofSSSSfo....',
+    '....ofwoowfo....',
+    '....ofeffeeo....',
+    '....oorRRroo....',
+    '...ooRrRRrrvo...',
+    '..oGGjrvvjGGno..',
+    '.oGjjjjzzjjjno..',
+    '.ozjjjjzljjnno..',
+    '..ooGjjzzjjnzo..',
+    '....ouuuuuuuoo..',
+    '....oPPppqqpo...',
+    '...oPPpo.oqqpo..',
+    '...oTto...oqpo..',
+    '...oxxo...oTto..',
+    '..........oxxo..',
+    '..ssssssssssss..',
+    '................',
   ],
   // Кадр 2: Промежуточный
   [
-    '..................',
-    '......oooooo......',
-    '.....oHHhhHho.....',
-    '....oHHhhhhHho....',
-    '....oodddddMLLo...',
-    '....oHhhHhdMLLlo..',
-    '....oodddddMllo...',
-    '.....ofSSfffgo....',
-    '.....offwofwoo....',
-    '.....ofefoffeo....',
-    '...oo.oRRrrvoo....',
-    '..ocMorRrrvvvvo...',
-    '..oKKkorvoGjjjoo..',
-    '..oKkkkoGGjjzjjoo.',
-    '..oKykkkoGjjzyjnzo',
-    '..oKkmkkoGjjzjnnzo',
-    '...okmkkouuuzuuoo.',
-    '....ooooPPppqppo..',
-    '.......oPpppqqpo..',
-    '.......oPpo.oqpo..',
-    '.......oTto.oTto..',
-    '......oTTto.oTTto.',
-    '......oxxxo.oxxxo.',
-    '.....sssssssssss..',
+    '................',
+    '.....oooooo.....',
+    '....oHHhhHho....',
+    '...oHHhhhhHho...',
+    '...odddLLdddo...',
+    '...oHhdLLdhHo...',
+    '....ofSSSSfo....',
+    '....ofwoowfo....',
+    '....ofeffeeo....',
+    '....oorRRroo....',
+    '...ooRrRRrrvo...',
+    '..oGGjrvvjGGno..',
+    '..oGjjjzzjjjno..',
+    '..oGjjjzljjjno..',
+    '..ozjjjzzjjnzo..',
+    '..ooouuuuuuooo..',
+    '....oPPppqpo....',
+    '....oPpppqqo....',
+    '....oPpo.oqo....',
+    '....oTto.oTto...',
+    '....oxxo.oxxo...',
+    '...ssssssssss...',
   ],
-  // Кадр 3: Шаг левой ногой (+1px подъём, противоположный шаг)
+  // Кадр 3: Шаг левой (+1px подъём, противоположный шаг)
   [
-    '......oooooo......',
-    '.....oHHhhHho.....',
-    '....oHHhhhhHho....',
-    '....oodddddMLLo...',
-    '....oHhhHhdMLLlo..',
-    '....oodddddMllo...',
-    '.....ofSSfffgo....',
-    '.....offwofwoo....',
-    '.....ofefoffeo....',
-    '...oo.oRRrrvoo....',
-    '..ocMorRrrvvvvo...',
-    '..oKKkorvoGjjjoo..',
-    '..oKkkkoGGjjzjjoo.',
-    '..oKykkkoGjjzyjnzo',
-    '..oKkmkkozGjzjnoo.',
-    '...okmkkouuuzuuo..',
-    '....ooooPPppqqpo..',
-    '.......oPqo.oPPpo.',
-    '......oqqpo..oPppo',
-    '......oTto...oTTto',
-    '.....oTTto...oxxxo',
-    '.....oxxxo........',
-    '.....ssssssssssss.',
-    '..................',
+    '.....oooooo.....',
+    '....oHHhhHho....',
+    '...oHHhhhhHho...',
+    '...odddLLdddo...',
+    '...oHhdLLdhHo...',
+    '....ofSSSSfo....',
+    '....ofwoowfo....',
+    '....ofeffeeo....',
+    '....oorRRroo....',
+    '...ooRrRRrrvo...',
+    '..oGGjrvvjGGno..',
+    '..oGjjjzzjjjjno.',
+    '..oGjjjzljjjnzo.',
+    '..ozjjjzzjjnoo..',
+    '..oouuuuuuuo....',
+    '...oPPppqqpo....',
+    '..oPqqo.oPPpo...',
+    '..oqpo...oTto...',
+    '..oTto...oxxo...',
+    '..oxxo..........',
+    '..ssssssssssss..',
+    '................',
   ],
 ];
 
@@ -2145,7 +2131,7 @@ function ensureSprites(scene: Phaser.Scene) {
       repeat: -1,
     });
   }
-  renderScrapSprites(scene, 2);
+  renderScrapSprites(scene, 1);
   HEAVY_SPRITES.forEach((m, i) => renderPixelArt(scene, m, SPRITE_PALETTE, `heavy-${i}`, 2));
   renderBuildingSprites(scene);
   // 14: зелёный, 15: голубой, 16: красный, 17: светлое дерево
@@ -6618,14 +6604,26 @@ class Main extends Phaser.Scene {
     };
 
     if (ctx) {
-      ctx.fillStyle = '#3b4a35'; ctx.fillRect(0, 0, W, this.H);
-      ctx.fillStyle = '#2c2c33';
+      ctx.fillStyle = '#334632'; ctx.fillRect(0, 0, W, this.H);
+      // Тёмно-графитовый асфальт дорог с лёгкой текстурой полос
+      ctx.fillStyle = '#2b3340';
       vx.forEach(v => ctx.fillRect(v - rw / 2, 0, rw, cityH + rw / 2));
       hy.forEach(v => ctx.fillRect(0, v - rw / 2, W, rw));
-      ctx.fillStyle = '#e0c040';
+      ctx.fillStyle = '#242b36';
+      vx.forEach(v => {
+        ctx.fillRect(v - rw / 2 + 12, 0, 14, cityH + rw / 2);
+        ctx.fillRect(v + rw / 2 - 26, 0, 14, cityH + rw / 2);
+      });
+      hy.forEach(v => {
+        ctx.fillRect(0, v - rw / 2 + 12, W, 14);
+        ctx.fillRect(0, v + rw / 2 - 26, W, 14);
+      });
+      // Жёлтая пунктирная разметка
+      ctx.fillStyle = '#edc242';
       vx.forEach(v => { for (let y = 0; y < cityH; y += 40) ctx.fillRect(v - 2, y, 4, 20); });
       hy.forEach(v => { for (let x = 0; x < W; x += 40) ctx.fillRect(x, v - 2, 20, 4); });
-      ctx.fillStyle = '#dddddd';
+      // Чёткие пешеходные зебры
+      ctx.fillStyle = '#d8e2ee';
       vx.forEach(v => hy.forEach(h => {
         for (let i = -30; i <= 30; i += 12) {
           ctx.fillRect(v + i - 3, h - rw / 2 - 16, 6, 12);
@@ -6636,22 +6634,37 @@ class Main extends Phaser.Scene {
       }));
     }
 
-    const palette = [0x5c6b7c, 0x677789, 0x766764, 0x546375, 0x7c635d, 0x617282, 0x6d737f];
+    const palette = [0x8c574d, 0x6c7b8c, 0x45586e, 0x76554e, 0x8f8274, 0x5c6f7e, 0x94755b, 0x4f6458];
     const rng = new Phaser.Math.RandomDataGenerator(['city-1']);
     colsX.forEach(([x0, x1], ci) => rowsY.forEach(([y0, y1], ri) => {
       if (x1 - x0 < 60 || y1 - y0 < 60) {
-        if (ctx) { ctx.fillStyle = '#4c5e44'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
+        if (ctx) { ctx.fillStyle = '#3c543a'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
         return;
       }
-      if (ctx) { ctx.fillStyle = '#9a9a9a'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
+      if (ctx) {
+        // Плиточный тротуар с каменным бордюром
+        const bw = x1 - x0, bh = y1 - y0;
+        ctx.fillStyle = '#5c697a'; ctx.fillRect(x0, y0, bw, bh);
+        ctx.fillStyle = '#8592a3'; ctx.fillRect(x0 + 4, y0 + 4, bw - 8, bh - 8);
+        ctx.fillStyle = 'rgba(42, 52, 66, 0.22)';
+        for (let sx = x0 + 20; sx < x1 - 4; sx += 20) ctx.fillRect(sx, y0 + 4, 2, bh - 8);
+        for (let sy = y0 + 20; sy < y1 - 4; sy += 20) ctx.fillRect(x0 + 4, sy, bw - 8, 2);
+      }
       const ix = x0 + 10, iy = y0 + 10, iw = x1 - x0 - 20, ih = y1 - y0 - 20;
-      if (ci === 2 && ri === 2) { if (ctx) { ctx.fillStyle = '#6d6d6d'; ctx.fillRect(ix, iy, iw, ih); } return; }
+      if (ci === 2 && ri === 2) {
+        if (ctx) {
+          ctx.fillStyle = '#5c6673'; ctx.fillRect(ix, iy, iw, ih);
+          ctx.fillStyle = 'rgba(24,32,44,0.22)';
+          for (let sx = ix + 24; sx < ix + iw; sx += 24) ctx.fillRect(sx, iy, 2, ih);
+        }
+        return;
+      }
       if (ci === 1 && ri === 2) {
         this.drawBuildingCanvas(ctx, addSolids, ix + 20, iy + 20, iw - 40, ih - 50, 0x8d4c54, rng, 'home');
         return;
       }
       if (ci === 8 && (ri === 1 || ri === 2 || ri === 3)) {
-        if (ctx) { ctx.fillStyle = '#5a5a5a'; ctx.fillRect(ix, iy, iw, ih); }
+        if (ctx) { ctx.fillStyle = '#4e5866'; ctx.fillRect(ix, iy, iw, ih); }
         return;
       }
       const nx = iw > 200 ? 2 : 1, ny = ih > 200 ? 2 : 1;
@@ -6668,7 +6681,7 @@ class Main extends Phaser.Scene {
       PARK_BINS.forEach(b => this.addCitySolid(new Phaser.Geom.Rectangle(b.x - 14, b.y - 17, 28, 34)));
     }
 
-    const carCols = ['#e53935', '#1e88e5', '#fdd835', '#eeeeee', '#43a047', '#212121'];
+    const carCols = ['#c63f3b', '#3674b5', '#d9a834', '#d5dde6', '#3d8553', '#3b4452'];
     for (let i = 0; i < 75; i++) {
       const horiz = rng.frac() < 0.5;
       const road = horiz ? rng.pick(hy) : rng.pick(vx);
@@ -6676,21 +6689,41 @@ class Main extends Phaser.Scene {
       const side = rng.frac() < 0.5 ? -1 : 1;
       const off = side * (rw / 2 - 12);
       const cw = horiz ? 34 : 18, ch = horiz ? 18 : 34;
-      const cx = horiz ? along : road + off, cy = horiz ? road + off : along;
+      const cx = Math.round((horiz ? along : road + off) / 2) * 2;
+      const cy = Math.round((horiz ? road + off : along) / 2) * 2;
       const col = rng.pick(carCols);
       if (vx.some(v => Math.abs(cx - v) < 55 && horiz) || hy.some(h => Math.abs(cy - h) < 55 && !horiz)) continue;
       if (ctx) {
-        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(cx - cw / 2 + 2, cy - ch / 2 + 2, cw, ch);
-        ctx.fillStyle = col; ctx.fillRect(cx - cw / 2, cy - ch / 2, cw, ch);
-        ctx.fillStyle = '#263238'; ctx.fillRect(horiz ? cx - 6 : cx - cw / 2 + 2, cy - 6, horiz ? 12 : cw - 4, 12);
+        const x0 = cx - cw / 2, y0 = cy - ch / 2;
+        ctx.fillStyle = 'rgba(10,16,24,0.38)'; ctx.fillRect(x0 + 2, y0 + 2, cw, ch);
+        ctx.fillStyle = '#18202c'; ctx.fillRect(x0, y0, cw, ch);
+        ctx.fillStyle = col; ctx.fillRect(x0 + 2, y0 + 2, cw - 4, ch - 4);
+        if (horiz) {
+          ctx.fillStyle = '#253445'; ctx.fillRect(x0 + 8, y0 + 3, 18, ch - 6);
+          ctx.fillStyle = col; ctx.fillRect(x0 + 12, y0 + 4, 10, ch - 8);
+          ctx.fillStyle = '#6d94b8'; ctx.fillRect(x0 + 9, y0 + 4, 2, 4); ctx.fillRect(x0 + 23, y0 + 4, 2, 4);
+          ctx.fillStyle = '#fff59d'; ctx.fillRect(x0 + cw - 3, y0 + 3, 2, 3); ctx.fillRect(x0 + cw - 3, y0 + ch - 6, 2, 3);
+          ctx.fillStyle = '#e53935'; ctx.fillRect(x0 + 1, y0 + 3, 2, 3); ctx.fillRect(x0 + 1, y0 + ch - 6, 2, 3);
+        } else {
+          ctx.fillStyle = '#253445'; ctx.fillRect(x0 + 3, y0 + 8, cw - 6, 18);
+          ctx.fillStyle = col; ctx.fillRect(x0 + 4, y0 + 12, cw - 8, 10);
+          ctx.fillStyle = '#6d94b8'; ctx.fillRect(x0 + 4, y0 + 9, 4, 2); ctx.fillRect(x0 + 4, y0 + 23, 4, 2);
+          ctx.fillStyle = '#fff59d'; ctx.fillRect(x0 + 3, y0 + ch - 3, 3, 2); ctx.fillRect(x0 + cw - 6, y0 + ch - 3, 3, 2);
+          ctx.fillStyle = '#e53935'; ctx.fillRect(x0 + 3, y0 + 1, 3, 2); ctx.fillRect(x0 + cw - 6, y0 + 1, 3, 2);
+        }
       }
     }
     if (ctx) {
       vx.forEach(v => hy.forEach(h => {
         [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => {
           if (h === cityH && sy > 0) return;
-          ctx.fillStyle = '#444444'; circle(v + sx * (rw / 2 + 6), h + sy * (rw / 2 + 6), 3);
-          ctx.fillStyle = 'rgba(255,245,157,0.5)'; circle(v + sx * (rw / 2 + 6), h + sy * (rw / 2 + 6), 9);
+          const lx = Math.round((v + sx * (rw / 2 + 7)) / 2) * 2;
+          const ly = Math.round((h + sy * (rw / 2 + 7)) / 2) * 2;
+          ctx.fillStyle = 'rgba(12,18,28,0.32)'; ctx.fillRect(lx - 2, ly + 2, 6, 4);
+          ctx.fillStyle = '#18202c'; ctx.fillRect(lx - 3, ly - 14, 6, 16);
+          ctx.fillStyle = '#5c6d80'; ctx.fillRect(lx - 1, ly - 12, 2, 12);
+          ctx.fillStyle = '#18202c'; ctx.fillRect(lx - 5, ly - 16, 10, 6);
+          ctx.fillStyle = '#ffe082'; ctx.fillRect(lx - 3, ly - 14, 6, 3);
         });
       }));
     }
@@ -6940,7 +6973,11 @@ class Main extends Phaser.Scene {
     const roofH = h - facadeH;
     if (addSolids) this.buildingRects.push({ x, y, w, h, roofH });
 
-    // Детерминированные параметры крыши и окон (вызываем rng всегда, даже без ctx)
+    // Детерминированный выбор архитектурного типа здания (5 разных типов для города)
+    // 0: Кирпичная пятиэтажка с балконами, 1: Панелька с будкой лифта, 2: Стеклянный офис/магазин, 3: Кирпичный лофт/склад, 4: Старый дом со скатной крышей
+    const arch = kind === 'home' ? 0 : kind === 'factory' ? 3 : Math.floor(rng.frac() * 5);
+    const awningPalIdx = Math.floor(rng.frac() * 3);
+    const shinglePalIdx = Math.floor(rng.frac() * 3);
     const propCount = Math.min(4, 1 + Math.floor(rng.frac() * 3));
     const props: { kind: number; px: number; py: number }[] = [];
     for (let i = 0; i < propCount; i++) {
@@ -6953,12 +6990,12 @@ class Main extends Phaser.Scene {
         py: snap(y + 10 + rng.frac() * maxY),
       });
     }
-    const winStep = 22;
-    const winCols = Math.max(2, Math.floor((w - 20) / winStep));
+    const winStep = arch === 1 ? 26 : arch === 2 ? 20 : 22;
+    const winCols = Math.max(2, Math.floor((w - 18) / winStep));
     const winRows = facadeH >= 48 ? 2 : 1;
     const litFlags: boolean[] = [];
-    for (let i = 0; i < winCols * winRows; i++) litFlags.push(rng.frac() < (kind === 'home' ? 0.55 : 0.42));
-    const hasSideDoor = kind === 'city' && w >= 110 && rng.frac() < 0.55;
+    for (let i = 0; i < winCols * winRows; i++) litFlags.push(rng.frac() < (kind === 'home' ? 0.55 : arch === 2 ? 0.5 : 0.42));
+    const hasSideDoor = kind === 'city' && arch !== 2 && w >= 110 && rng.frac() < 0.55;
     const doorCol = Math.floor(rng.frac() * winCols);
     if (!ctx) return;
 
@@ -6968,8 +7005,8 @@ class Main extends Phaser.Scene {
     const parapetCol = cssHex(baseCol.clone().darken(22).color);
     const parapetHi = cssHex(baseCol.clone().lighten(24).color);
     const wallCol = cssHex(baseCol.clone().darken(10).color);
-    const wallSeam = cssHex(baseCol.clone().darken(22).color);
-    const wallHi = cssHex(baseCol.clone().lighten(6).color);
+    const wallSeam = cssHex(baseCol.clone().darken(24).color);
+    const wallHi = cssHex(baseCol.clone().lighten(8).color);
     const outline = '#18202c';
 
     // 1. Падающая пиксельная тень на землю
@@ -6980,110 +7017,165 @@ class Main extends Phaser.Scene {
     ctx.fillStyle = outline;
     ctx.fillRect(x, y, w, h);
 
-    // 3. Крыша (верхняя часть 3/4)
-    ctx.fillStyle = parapetCol;
-    ctx.fillRect(x + 2, y + 2, w - 4, roofH - 2);
-    // Светлая фаска парапета сверху и слева
-    ctx.fillStyle = parapetHi;
-    ctx.fillRect(x + 4, y + 4, w - 8, 2);
-    ctx.fillRect(x + 4, y + 4, 2, roofH - 8);
-    // Внутреннее полотно крыши
-    ctx.fillStyle = roofCol;
-    ctx.fillRect(x + 6, y + 6, w - 12, Math.max(4, roofH - 10));
-    // Тень от парапета внутри крыши
-    ctx.fillStyle = roofDark;
-    ctx.fillRect(x + 6, y + 6, w - 12, 2);
-    ctx.fillRect(x + 6, y + 6, 2, Math.max(4, roofH - 10));
-    // Швы покрытия крыши
-    ctx.fillStyle = 'rgba(24, 32, 44, 0.16)';
-    for (let sy = y + 18; sy < y + roofH - 6; sy += 16) {
-      ctx.fillRect(x + 8, sy, w - 16, 2);
-    }
-    if (kind === 'factory') {
-      // Промышленные рёбра крыши
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-      for (let sx = x + 16; sx < x + w - 14; sx += 18) {
-        ctx.fillRect(sx, y + 8, 2, Math.max(4, roofH - 14));
+    // 3. Крыша (разная для каждого архитектурного типа!)
+    if (arch === 4) {
+      // Скатная черепичная / фальцевая крыша (синий шифер, зелёный металл или терракота)
+      const shPals: [string, string, string, string][] = [
+        ['#546b85', '#3e5269', '#7f99b8', '#2a394a'], // шиферно-синяя
+        ['#4f705e', '#3a5748', '#7ba38c', '#263b30'], // тёмно-зелёная
+        ['#8f5349', '#6e3c34', '#bd7a6d', '#4d2822'], // терракотовая черепица
+      ];
+      const [shTop, shBot, shRidge, shLine] = shPals[shinglePalIdx];
+      const midY = snap(y + roofH * 0.48);
+      ctx.fillStyle = shTop;
+      ctx.fillRect(x + 2, y + 2, w - 4, Math.max(4, midY - y - 2));
+      ctx.fillStyle = shBot;
+      ctx.fillRect(x + 2, midY, w - 4, Math.max(4, y + roofH - midY - 2));
+      // Ряды черепицы
+      ctx.fillStyle = shLine;
+      for (let sy = y + 8; sy < y + roofH - 4; sy += 6) {
+        ctx.fillRect(x + 2, sy, w - 4, 2);
+        const shift = ((sy - y) % 12 === 0) ? 4 : 10;
+        for (let sx = x + shift; sx < x + w - 4; sx += 12) ctx.fillRect(sx, sy - 4, 2, 4);
       }
-    }
+      // Конёк крыши по центру
+      ctx.fillStyle = outline; ctx.fillRect(x + 2, midY - 2, w - 4, 4);
+      ctx.fillStyle = shRidge; ctx.fillRect(x + 4, midY - 2, w - 8, 2);
+      // Дымоход на скатной крыше
+      const chx = snap(x + w * 0.24), chy = snap(y + 8);
+      if (chy + 14 < y + roofH - 4) {
+        ctx.fillStyle = outline; ctx.fillRect(chx, chy, 14, 14);
+        ctx.fillStyle = '#7d534b'; ctx.fillRect(chx + 2, chy + 2, 10, 10);
+        ctx.fillStyle = '#252e3a'; ctx.fillRect(chx + 4, chy + 4, 6, 4);
+      }
+    } else {
+      // Плоская крыша с парапетом
+      ctx.fillStyle = parapetCol;
+      ctx.fillRect(x + 2, y + 2, w - 4, roofH - 2);
+      ctx.fillStyle = parapetHi;
+      ctx.fillRect(x + 4, y + 4, w - 8, 2);
+      ctx.fillRect(x + 4, y + 4, 2, roofH - 8);
+      ctx.fillStyle = arch === 2 ? '#4d6075' : arch === 3 ? '#525c66' : roofCol;
+      ctx.fillRect(x + 6, y + 6, w - 12, Math.max(4, roofH - 10));
+      ctx.fillStyle = roofDark;
+      ctx.fillRect(x + 6, y + 6, w - 12, 2);
+      ctx.fillRect(x + 6, y + 6, 2, Math.max(4, roofH - 10));
 
-    // 4. Пиксельные объекты на крыше (кондиционеры, вентиляция, люки)
-    props.forEach(({ kind: pk, px, py }) => {
-      if (py + 18 >= y + roofH - 4 || px + 24 >= x + w - 6) return;
-      if (pk === 0) {
-        // Кондиционер (как на референсе слева)
-        ctx.fillStyle = 'rgba(12,18,28,0.35)';
-        ctx.fillRect(px + 2, py + 2, 22, 16);
-        ctx.fillStyle = outline;
-        ctx.fillRect(px, py, 22, 16);
-        ctx.fillStyle = '#aebbc9';
-        ctx.fillRect(px + 2, py + 2, 18, 6);
-        ctx.fillStyle = '#758699';
-        ctx.fillRect(px + 2, py + 8, 18, 6);
-        ctx.fillStyle = '#25313e';
-        ctx.fillRect(px + 4, py + 4, 8, 8);
-        ctx.fillStyle = '#4e6073';
-        ctx.fillRect(px + 6, py + 6, 4, 4);
-        ctx.fillStyle = '#334150';
-        ctx.fillRect(px + 14, py + 4, 4, 2);
-        ctx.fillRect(px + 14, py + 8, 4, 2);
-      } else if (pk === 1) {
-        // Вентиляционный короб с решёткой
-        ctx.fillStyle = 'rgba(12,18,28,0.32)';
-        ctx.fillRect(px + 2, py + 2, 18, 14);
-        ctx.fillStyle = outline;
-        ctx.fillRect(px, py, 18, 14);
-        ctx.fillStyle = '#7c8da0';
-        ctx.fillRect(px + 2, py + 2, 14, 4);
-        ctx.fillStyle = '#49586a';
-        ctx.fillRect(px + 2, py + 6, 14, 6);
-        ctx.fillStyle = '#222c38';
-        ctx.fillRect(px + 4, py + 8, 10, 2);
-        ctx.fillRect(px + 4, py + 4, 10, 2);
+      if (arch === 3 || kind === 'factory') {
+        // Гофрированная металлическая крыша лофта/завода
+        for (let sx = x + 12; sx < x + w - 10; sx += 10) {
+          ctx.fillStyle = 'rgba(255,255,255,0.11)'; ctx.fillRect(sx, y + 8, 2, Math.max(4, roofH - 14));
+          ctx.fillStyle = 'rgba(18,24,34,0.22)'; ctx.fillRect(sx + 4, y + 8, 2, Math.max(4, roofH - 14));
+        }
+      } else if (arch === 2) {
+        // Двойной стеклянный световой фонарь на офисном здании
+        const sw = Math.min(48, w - 28), sh = Math.min(22, roofH - 18);
+        if (sw >= 24 && sh >= 12) {
+          const sx = snap(x + (w - sw) / 2), sy = snap(y + (roofH - sh) / 2);
+          ctx.fillStyle = outline; ctx.fillRect(sx, sy, sw, sh);
+          ctx.fillStyle = '#365878'; ctx.fillRect(sx + 2, sy + 2, sw - 4, sh - 4);
+          ctx.fillStyle = '#73b2de'; ctx.fillRect(sx + 4, sy + 4, sw - 8, 4);
+          ctx.fillStyle = '#1e2c3a';
+          for (let gx = sx + 12; gx < sx + sw - 4; gx += 12) ctx.fillRect(gx, sy + 2, 2, sh - 4);
+        }
       } else {
-        // Люк / световой фонарь
-        ctx.fillStyle = outline;
-        ctx.fillRect(px, py, 20, 12);
-        ctx.fillStyle = '#607387';
-        ctx.fillRect(px + 2, py + 2, 16, 8);
-        ctx.fillStyle = '#334861';
-        ctx.fillRect(px + 4, py + 4, 12, 4);
-        ctx.fillStyle = '#7ca3c7';
-        ctx.fillRect(px + 4, py + 4, 4, 2);
+        // Рубероидные швы на крыше
+        ctx.fillStyle = 'rgba(24, 32, 44, 0.18)';
+        for (let sy = y + 18; sy < y + roofH - 6; sy += 16) ctx.fillRect(x + 8, sy, w - 16, 2);
       }
-    });
+
+      // Будка лифта на панельном доме (arch === 1)
+      if (arch === 1 && w >= 96 && roofH >= 44) {
+        const bx = snap(x + w * 0.54), by = snap(y + 12);
+        ctx.fillStyle = 'rgba(12,18,28,0.34)'; ctx.fillRect(bx + 4, by + 4, 28, 22);
+        ctx.fillStyle = outline; ctx.fillRect(bx, by, 28, 22);
+        ctx.fillStyle = '#8b9cad'; ctx.fillRect(bx + 2, by + 2, 24, 10);
+        ctx.fillStyle = '#5c6d7e'; ctx.fillRect(bx + 2, by + 12, 24, 8);
+        ctx.fillStyle = '#25313e'; ctx.fillRect(bx + 6, by + 14, 8, 6);
+      }
+
+      // 4. Пиксельные объекты на плоской крыше (кондиционеры, вентиляция, люки)
+      props.forEach(({ kind: pk, px, py }) => {
+        if (arch === 2 && pk === 2) return; // у офиса уже есть большой световой фонарь
+        if (py + 18 >= y + roofH - 4 || px + 24 >= x + w - 6) return;
+        if (pk === 0) {
+          ctx.fillStyle = 'rgba(12,18,28,0.35)'; ctx.fillRect(px + 2, py + 2, 22, 16);
+          ctx.fillStyle = outline; ctx.fillRect(px, py, 22, 16);
+          ctx.fillStyle = '#aebbc9'; ctx.fillRect(px + 2, py + 2, 18, 6);
+          ctx.fillStyle = '#758699'; ctx.fillRect(px + 2, py + 8, 18, 6);
+          ctx.fillStyle = '#25313e'; ctx.fillRect(px + 4, py + 4, 8, 8);
+          ctx.fillStyle = '#4e6073'; ctx.fillRect(px + 6, py + 6, 4, 4);
+          ctx.fillStyle = '#334150'; ctx.fillRect(px + 14, py + 4, 4, 2); ctx.fillRect(px + 14, py + 8, 4, 2);
+        } else if (pk === 1) {
+          ctx.fillStyle = 'rgba(12,18,28,0.32)'; ctx.fillRect(px + 2, py + 2, 18, 14);
+          ctx.fillStyle = outline; ctx.fillRect(px, py, 18, 14);
+          ctx.fillStyle = '#7c8da0'; ctx.fillRect(px + 2, py + 2, 14, 4);
+          ctx.fillStyle = '#49586a'; ctx.fillRect(px + 2, py + 6, 14, 6);
+          ctx.fillStyle = '#222c38'; ctx.fillRect(px + 4, py + 8, 10, 2); ctx.fillRect(px + 4, py + 4, 10, 2);
+        } else {
+          ctx.fillStyle = outline; ctx.fillRect(px, py, 20, 12);
+          ctx.fillStyle = '#607387'; ctx.fillRect(px + 2, py + 2, 16, 8);
+          ctx.fillStyle = '#334861'; ctx.fillRect(px + 4, py + 4, 12, 4);
+          ctx.fillStyle = '#7ca3c7'; ctx.fillRect(px + 4, py + 4, 4, 2);
+        }
+      });
+    }
 
     // 5. Карниз (переход крыша -> фасад)
     const fy = y + roofH;
     ctx.fillStyle = outline;
     ctx.fillRect(x, fy - 2, w, 2);
-    ctx.fillStyle = parapetHi;
+    ctx.fillStyle = arch === 4 ? '#b0bac7' : parapetHi;
     ctx.fillRect(x + 2, fy - 4, w - 4, 2);
 
-    // 6. Фасад (нижняя вертикальная стена)
-    ctx.fillStyle = wallCol;
+    // 6. Фасад (уникальная текстура стен для каждого типа!)
+    ctx.fillStyle = arch === 2 ? '#39495c' : wallCol;
     ctx.fillRect(x + 2, fy, w - 4, facadeH - 2);
-    // Тень под карнизом
-    ctx.fillStyle = 'rgba(16, 22, 32, 0.45)';
+    ctx.fillStyle = 'rgba(16, 22, 32, 0.42)';
     ctx.fillRect(x + 2, fy, w - 4, 4);
-    // Вертикальные швы панелей / профлиста
-    ctx.fillStyle = wallSeam;
-    const panelStep = kind === 'factory' ? 8 : 22;
-    for (let sx = x + panelStep; sx < x + w - 4; sx += panelStep) {
-      ctx.fillRect(sx, fy + 2, 2, facadeH - 6);
-    }
-    if (kind === 'home') {
-      // Кирпичные горизонтальные ряды на Доме 7
-      ctx.fillStyle = wallHi;
-      for (let sy = fy + 8; sy < y + h - 8; sy += 10) {
-        ctx.fillRect(x + 4, sy, w - 8, 2);
+
+    if (arch === 0 || arch === 3) {
+      // Кирпичная кладка (шахматные швы)
+      ctx.fillStyle = wallSeam;
+      for (let sy = fy + 6; sy < y + h - 6; sy += 6) {
+        ctx.fillRect(x + 2, sy, w - 4, 2);
+        const off = ((sy - fy) % 12 === 0) ? 6 : 12;
+        for (let sx = x + off; sx < x + w - 4; sx += 12) ctx.fillRect(sx, sy - 4, 2, 4);
       }
+      if (arch === 3 && kind !== 'factory') {
+        // Каменные пилястры лофта по краям
+        ctx.fillStyle = '#6e7b8a';
+        ctx.fillRect(x + 2, fy, 6, facadeH - 6);
+        ctx.fillRect(x + w - 8, fy, 6, facadeH - 6);
+      }
+    } else if (arch === 1) {
+      // Бетонные плиты панельного дома (вертикальные и горизонтальные швы с фаской)
+      for (let sx = x + 24; sx < x + w - 6; sx += 24) {
+        ctx.fillStyle = wallSeam; ctx.fillRect(sx, fy + 2, 2, facadeH - 6);
+        ctx.fillStyle = wallHi; ctx.fillRect(sx + 2, fy + 2, 2, facadeH - 6);
+      }
+      const midF = snap(fy + facadeH / 2);
+      ctx.fillStyle = wallSeam; ctx.fillRect(x + 2, midF, w - 4, 2);
+    } else if (arch === 2) {
+      // Стальные колонны офисного здания
+      for (let sx = x + 18; sx < x + w - 4; sx += 20) {
+        ctx.fillStyle = '#5c7087'; ctx.fillRect(sx, fy + 2, 2, facadeH - 6);
+      }
+    } else {
+      // Штукатурка классического дома с межэтажным пояском
+      ctx.fillStyle = wallHi;
+      ctx.fillRect(x + 2, snap(fy + facadeH / 2), w - 4, 2);
     }
-    // Тёмный каменный цоколь внизу
-    ctx.fillStyle = '#26313e';
+    if (kind === 'factory') {
+      // Вертикальный профлист завода
+      ctx.fillStyle = wallSeam;
+      for (let sx = x + 8; sx < x + w - 4; sx += 8) ctx.fillRect(sx, fy + 2, 2, facadeH - 6);
+    }
+    // Каменный цоколь
+    ctx.fillStyle = '#25303d';
     ctx.fillRect(x + 2, y + h - 6, w - 4, 4);
 
-    // 7. Окна (тёплые светящиеся и тёмные стеклянные) + ворота цеха / дверь
+    // 7. Окна, балконы, витрины и двери
     const startX = snap(x + (w - (winCols * winStep - 6)) / 2);
     const rowSpacing = winRows === 2 ? Math.floor((facadeH - 12) / 2) : 0;
     const baseWinY = winRows === 2 ? fy + 6 : fy + Math.max(6, Math.floor((facadeH - 18) / 2));
@@ -7092,53 +7184,75 @@ class Main extends Phaser.Scene {
       const wy = snap(baseWinY + r * rowSpacing);
       for (let c = 0; c < winCols; c++) {
         const wx = snap(startX + c * winStep);
-        // На Доме 7 внизу по центру оставляем место под спрайт входной двери
         if (kind === 'home' && r === winRows - 1 && Math.abs(wx + 8 - (x + w / 2)) < 32) continue;
-        // На заводе внизу по центру рисуем грузовые ворота вместо окон
         if (kind === 'factory' && r === winRows - 1 && Math.abs(wx + 8 - (x + w / 2)) < 34) continue;
-        // На обычном доме — входная дверь на первом этаже
         if (hasSideDoor && r === winRows - 1 && c === doorCol) {
           const dy = y + h - 20;
-          ctx.fillStyle = outline;
-          ctx.fillRect(wx, dy, 16, 18);
-          ctx.fillStyle = '#394657';
-          ctx.fillRect(wx + 2, dy + 2, 12, 14);
-          ctx.fillStyle = '#26313e';
-          ctx.fillRect(wx + 4, dy + 4, 8, 12);
-          ctx.fillStyle = '#ffd56b';
-          ctx.fillRect(wx + 6, dy + 4, 4, 4);
-          ctx.fillStyle = '#9aa8b8';
-          ctx.fillRect(wx - 2, dy - 2, 20, 2);
+          ctx.fillStyle = outline; ctx.fillRect(wx, dy, 16, 18);
+          ctx.fillStyle = '#394657'; ctx.fillRect(wx + 2, dy + 2, 12, 14);
+          ctx.fillStyle = '#26313e'; ctx.fillRect(wx + 4, dy + 4, 8, 12);
+          ctx.fillStyle = '#ffd56b'; ctx.fillRect(wx + 6, dy + 4, 4, 4);
+          ctx.fillStyle = '#9aa8b8'; ctx.fillRect(wx - 2, dy - 2, 20, 2);
           continue;
         }
         const lit = litFlags[r * winCols + c];
-        const ww = 16, wh = 14;
+        const ww = arch === 1 ? 20 : arch === 2 ? 16 : 16;
+        const wh = arch === 2 ? 16 : 14;
         if (wy + wh > y + h - 6) continue;
-        // Рама
-        ctx.fillStyle = outline;
-        ctx.fillRect(wx, wy, ww, wh);
-        // Стекло
+
+        ctx.fillStyle = outline; ctx.fillRect(wx, wy, ww, wh);
         if (lit) {
-          ctx.fillStyle = '#ffdf73';
-          ctx.fillRect(wx + 2, wy + 2, ww - 4, 6);
+          ctx.fillStyle = arch === 2 ? '#ffe994' : '#ffdf73';
+          ctx.fillRect(wx + 2, wy + 2, ww - 4, Math.floor((wh - 4) * 0.55));
           ctx.fillStyle = '#f2a134';
-          ctx.fillRect(wx + 2, wy + 8, ww - 4, 4);
-          ctx.fillStyle = '#fff6c4';
+          ctx.fillRect(wx + 2, wy + 2 + Math.floor((wh - 4) * 0.55), ww - 4, Math.ceil((wh - 4) * 0.45));
+          ctx.fillStyle = '#fff8cf';
           ctx.fillRect(wx + 2, wy + 2, 4, 2);
         } else {
-          ctx.fillStyle = '#283647';
+          ctx.fillStyle = arch === 2 ? '#294866' : '#283647';
           ctx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
-          ctx.fillStyle = '#4e6785';
+          ctx.fillStyle = arch === 2 ? '#6caae0' : '#4e6785';
           ctx.fillRect(wx + 4, wy + 4, 4, 2);
           ctx.fillRect(wx + 6, wy + 6, 2, 2);
         }
         // Переплёт окна
         ctx.fillStyle = '#24303e';
-        ctx.fillRect(wx + 7, wy + 2, 2, wh - 4);
-        ctx.fillRect(wx + 2, wy + 7, ww - 4, 2);
+        if (arch === 1) {
+          // Трёхстворчатое окно панельки
+          ctx.fillRect(wx + 6, wy + 2, 2, wh - 4);
+          ctx.fillRect(wx + 12, wy + 2, 2, wh - 4);
+        } else {
+          ctx.fillRect(wx + Math.floor(ww / 2) - 1, wy + 2, 2, wh - 4);
+          ctx.fillRect(wx + 2, wy + Math.floor(wh / 2) - 1, ww - 4, 2);
+        }
         // Подоконник
-        ctx.fillStyle = '#8b9cb0';
-        ctx.fillRect(wx, wy + wh, ww, 2);
+        ctx.fillStyle = '#8b9cb0'; ctx.fillRect(wx, wy + wh, ww, 2);
+
+        // Ставни на старом доме (arch === 4)
+        if (arch === 4) {
+          ctx.fillStyle = '#334659';
+          ctx.fillRect(wx - 2, wy + 2, 2, wh - 2);
+          ctx.fillRect(wx + ww, wy + 2, 2, wh - 2);
+        }
+        // Балконы на кирпичных пятиэтажках (arch === 0, верхний ряд через окно)
+        if (arch === 0 && r === 0 && (c % 2 === 0) && wy + wh + 6 < y + h - 6) {
+          ctx.fillStyle = outline; ctx.fillRect(wx - 2, wy + wh - 2, ww + 4, 8);
+          ctx.fillStyle = '#7f91a6'; ctx.fillRect(wx, wy + wh, ww, 4);
+          ctx.fillStyle = '#2c3947';
+          for (let bx = wx + 2; bx < wx + ww - 2; bx += 4) ctx.fillRect(bx, wy + wh, 2, 4);
+        }
+      }
+    }
+
+    // Полосатый козырёк магазина на 1-м этаже офисного/торгового здания (arch === 2)
+    if (arch === 2 && w >= 88) {
+      const awPals: [string, string][] = [['#1e88e5', '#eef4fa'], ['#2e7d32', '#eef4fa'], ['#d84315', '#fff3e0']];
+      const [c1, c2] = awPals[awningPalIdx];
+      const ay = y + h - 22;
+      ctx.fillStyle = outline; ctx.fillRect(x + 8, ay, w - 16, 8);
+      for (let sx = x + 10; sx < x + w - 12; sx += 8) {
+        ctx.fillStyle = c1; ctx.fillRect(sx, ay + 2, 4, 4);
+        ctx.fillStyle = c2; ctx.fillRect(sx + 4, ay + 2, Math.min(4, x + w - 10 - (sx + 4)), 4);
       }
     }
 
