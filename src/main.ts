@@ -127,168 +127,152 @@ function renderSpriteSheet(scene: Phaser.Scene, frames: number[][][], palette: (
     ?.setFilter(Phaser.Textures.FilterMode.NEAREST);
 }
 
-// Главный герой (24x28 арт-пикселей, 4 кадра): уличный сборщик в стиле пост-совка / зимы
-// Вязаная шапка-бини с налобным фонариком, тёплый бордовый шарф, оливковая куртка-бомбер, массивный рюкзак и тяжёлые ботинки
+// Главный герой (18x24 арт-пикселей, 4 кадра): цельный компактный зимний сборщик
+// Вязаная шапка-бини с фонариком, бордовый шарф, оливковый бомбер, плотно сидящий рюкзак, тяжёлые ботинки
 const HERO_CHAR_PALETTE: Record<string, string> = {
   '.': '',
   'o': '#161c26', // чёткий тёмный контур
   's': 'rgba(12,18,28,0.34)', // тень на земле
-  'H': '#485a73', // шапка-бини блик / рёбра вязки
-  'h': '#303e52', // шапка-бини основная
-  'd': '#1f2836', // шапка-бини тень / ремешок фонарика
-  'L': '#fff6bf', // линза налобного фонарика (яркий центр)
-  'l': '#ffca45', // свечение / ободок фонарика
-  'M': '#9db0c4', // корпус фонарика / металл
+  'H': '#4c607a', // шапка блик
+  'h': '#303f54', // шапка основная
+  'd': '#1f2836', // шапка тень / ремешок
+  'L': '#fff7c2', // линза фонарика
+  'l': '#ffca45', // ободок / свет фонарика
+  'M': '#9eb1c6', // металл / корпус фонарика
   'S': '#ffe2c4', // кожа блик
   'f': '#f4c69c', // кожа основная
   'g': '#d69c70', // кожа тень
-  'e': '#e68c7e', // лёгкий морозный румянец
+  'e': '#e68c7e', // румянец
   'w': '#ffffff', // блик в глазах
-  'R': '#d6524b', // шарф блик
-  'r': '#a62e32', // шарф основной
-  'v': '#6b1a22', // шарф тень / полоска
-  'K': '#ab7d50', // рюкзак блик
-  'k': '#7d5634', // рюкзак основной
-  'm': '#4f341d', // рюкзак тень
-  'c': '#c97834', // медная трубка / инструмент в рюкзаке
-  'y': '#e0b84c', // латунная пряжка / замок молнии
-  'G': '#73915a', // оливковый бомбер блик
+  'R': '#d9554e', // шарф блик
+  'r': '#a82f34', // шарф основной
+  'v': '#6b1a22', // шарф тень
+  'K': '#b38252', // рюкзак блик
+  'k': '#805734', // рюкзак основной
+  'm': '#52361e', // рюкзак тень
+  'c': '#cc7b35', // медная трубка в рюкзаке
+  'y': '#e5be4e', // пряжка / замок молнии
+  'G': '#75945c', // оливковый бомбер блик
   'j': '#526b42', // оливковый бомбер основной
-  'n': '#35472b', // оливковый бомбер тень
-  'u': '#273325', // манжеты / резинка бомбера
+  'n': '#34472a', // оливковый бомбер тень
+  'u': '#273325', // манжеты / резинка
   'z': '#26303d', // молния / перчатки
-  'P': '#49586b', // штаны блик
-  'p': '#313c4a', // штаны основные
+  'P': '#4b5b6e', // штаны блик
+  'p': '#323e4d', // штаны основные
   'q': '#1f2733', // штаны тень
-  'T': '#54433a', // тяжёлый ботинок блик
-  't': '#2e241f', // тяжёлый ботинок основной
-  'x': '#1a1514', // подошва берцев
+  'T': '#57453b', // ботинок блик
+  't': '#2e241f', // ботинок основной
+  'x': '#1a1514', // подошва
 };
 
 const HERO_ART_FRAMES: string[][] = [
-  // Кадр 0: Idle (уверенная стойка 3/4)
+  // Кадр 0: Idle (цельная плотная стойка)
   [
-    '........................',
-    '.........oooooo.........',
-    '.......ooHHhhHhoo.......',
-    '......oHHhhhhhHHho......',
-    '......ohHhhhhhhHho......',
-    '.....ooodddddddMLLo.....',
-    '.....oHhhHhhhhdMLLlo....',
-    '.....ooodddddddMllo.....',
-    '......oofSSfffffgo......',
-    '......offfwofwofgo......',
-    '......oofefofffego......',
-    '....oo..oofggggoo.......',
-    '...ocMooorRRrrvvoo......',
-    '..ooKkooorrRrrvvvvo.....',
-    '.oKKKkkoorrvoGGjjjoo....',
-    '.oKkkKkoovooGGjjzjjjo...',
-    '.oKykKkooo.oGjjjzyjjno..',
-    '.oKkkmmko..oGjjjzjjnno..',
-    '.oKkmmmko..ojjjjzjjnzo..',
-    '..okmmkko..ouuuuzuuuzo..',
-    '...ooooo...oPPppqpppo...',
-    '...........oPpppqqppo...',
-    '...........oPppo.oqqo...',
-    '..........oPPpo..opqo...',
-    '..........oTTto..oTTto..',
-    '.........oTTtto..oTTtto.',
-    '.........oxxxxo..oxxxxo.',
-    '.......ssssssssssssss...',
+    '..................',
+    '......oooooo......',
+    '.....oHHhhHho.....',
+    '....oHHhhhhHho....',
+    '....oodddddMLLo...',
+    '....oHhhHhdMLLlo..',
+    '....oodddddMllo...',
+    '.....ofSSfffgo....',
+    '.....offwofwoo....',
+    '.....ofefoffeo....',
+    '...oo.oRRrrvoo....',
+    '..ocMorRrrvvvvo...',
+    '..oKKkorvoGjjjoo..',
+    '..oKkkkoGGjjzjjoo.',
+    '..oKykkkoGjjzyjnzo',
+    '..oKkmkkoGjjzjnnzo',
+    '...okmkkouuuzuuoo.',
+    '....ooooPPppqppo..',
+    '.......oPpppqqpo..',
+    '.......oPpo.oqpo..',
+    '.......oTto.oTto..',
+    '......oTTto.oTTto.',
+    '......oxxxo.oxxxo.',
+    '.....sssssssssss..',
   ],
-  // Кадр 1: Шаг правой ногой (корпус +1px вверх, шарф колышется, взмах рук)
+  // Кадр 1: Шаг правой ногой (+1px подъём, взмах рук, шарф колышется)
   [
-    '.........oooooo.........',
-    '.......ooHHhhHhoo.......',
-    '......oHHhhhhhHHho......',
-    '......ohHhhhhhhHho......',
-    '.....ooodddddddMLLo.....',
-    '.....oHhhHhhhhdMLLlo....',
-    '.....ooodddddddMllo.....',
-    '......oofSSfffffgo......',
-    '......offfwofwofgo......',
-    '......oofefofffego......',
-    '....oo..oofggggoo.......',
-    '...ocMooorRRrrvvoo......',
-    '..ooKkooorrRrrvvvvo.....',
-    '.oKKKkkovrrvoGGjjjoo....',
-    '.oKkkKkoorooGGjjzjjjo...',
-    '.oKykKkooo.oGjjjzyjjno..',
-    '.oKkkmmko..oGjjjzjjnjzo.',
-    '.oKkmmmko..ojjjjzjjnoo..',
-    '..okmmkko..ouuuuzuuuo...',
-    '...ooooo..oPPppqqpppo...',
-    '.........oPPppo.oqqppo..',
-    '........oPpppo...oqpqo..',
-    '.......oTTtto.....oTto..',
-    '.......oxxxxo....oTTtto.',
-    '.................oxxxxo.',
-    '......ssssssssssssssss..',
-    '........................',
-    '........................',
+    '......oooooo......',
+    '.....oHHhhHho.....',
+    '....oHHhhhhHho....',
+    '....oodddddMLLo...',
+    '....oHhhHhdMLLlo..',
+    '....oodddddMllo...',
+    '.....ofSSfffgo....',
+    '.....offwofwoo....',
+    '.....ofefoffeo....',
+    '...oo.oRRrrvoo....',
+    '..ocMorRrrvvvvo...',
+    '..oKKkvrvoGjjjoo..',
+    '..oKkkkoGGjjzjjoo.',
+    '..oKykkkoGjjzyjjzo',
+    '..oKkmkkoGjjzjnoo.',
+    '...okmkkouuuzuuo..',
+    '....oooPPppqqppo..',
+    '......oPPpo.oqqpo.',
+    '.....oPppo...oqpo.',
+    '.....oTTto...oTto.',
+    '.....oxxxo..oTTto.',
+    '............oxxxo.',
+    '....ssssssssssss..',
+    '..................',
   ],
-  // Кадр 2: Промежуточный (опора)
+  // Кадр 2: Промежуточный
   [
-    '........................',
-    '.........oooooo.........',
-    '.......ooHHhhHhoo.......',
-    '......oHHhhhhhHHho......',
-    '......ohHhhhhhhHho......',
-    '.....ooodddddddMLLo.....',
-    '.....oHhhHhhhhdMLLlo....',
-    '.....ooodddddddMllo.....',
-    '......oofSSfffffgo......',
-    '......offfwofwofgo......',
-    '......oofefofffego......',
-    '....oo..oofggggoo.......',
-    '...ocMooorRRrrvvoo......',
-    '..ooKkooorrRrrvvvvo.....',
-    '.oKKKkkoorrvoGGjjjoo....',
-    '.oKkkKkoovooGGjjzjjjo...',
-    '.oKykKkooo.oGjjjzyjjno..',
-    '.oKkkmmko..oGjjjzjjnno..',
-    '.oKkmmmko..ojjjjzjjnzo..',
-    '..okmmkko..ouuuuzuuuzo..',
-    '...ooooo...oPPppqpppo...',
-    '...........oPpppqqppo...',
-    '...........oPppo.oqqo...',
-    '..........oPPpo..opqo...',
-    '..........oTTto..oTTto..',
-    '.........oTTtto..oTTtto.',
-    '.........oxxxxo..oxxxxo.',
-    '.......ssssssssssssss...',
+    '..................',
+    '......oooooo......',
+    '.....oHHhhHho.....',
+    '....oHHhhhhHho....',
+    '....oodddddMLLo...',
+    '....oHhhHhdMLLlo..',
+    '....oodddddMllo...',
+    '.....ofSSfffgo....',
+    '.....offwofwoo....',
+    '.....ofefoffeo....',
+    '...oo.oRRrrvoo....',
+    '..ocMorRrrvvvvo...',
+    '..oKKkorvoGjjjoo..',
+    '..oKkkkoGGjjzjjoo.',
+    '..oKykkkoGjjzyjnzo',
+    '..oKkmkkoGjjzjnnzo',
+    '...okmkkouuuzuuoo.',
+    '....ooooPPppqppo..',
+    '.......oPpppqqpo..',
+    '.......oPpo.oqpo..',
+    '.......oTto.oTto..',
+    '......oTTto.oTTto.',
+    '......oxxxo.oxxxo.',
+    '.....sssssssssss..',
   ],
-  // Кадр 3: Шаг левой ногой (корпус +1px вверх, противоположный шаг и взмах рук)
+  // Кадр 3: Шаг левой ногой (+1px подъём, противоположный шаг)
   [
-    '.........oooooo.........',
-    '.......ooHHhhHhoo.......',
-    '......oHHhhhhhHHho......',
-    '......ohHhhhhhhHho......',
-    '.....ooodddddddMLLo.....',
-    '.....oHhhHhhhhdMLLlo....',
-    '.....ooodddddddMllo.....',
-    '......oofSSfffffgo......',
-    '......offfwofwofgo......',
-    '......oofefofffego......',
-    '....oo..oofggggoo.......',
-    '...ocMooorRRrrvvoo......',
-    '..ooKkooorrRrrvvvvo.....',
-    '.oKKKkkoorrvoGGjjjoo....',
-    '.oKkkKkoovooGGjjzjjjo...',
-    '.oKykKkooo.oGjjjzyjjno..',
-    '.oKkkmmko.ozGjjjzjjno...',
-    '.oKkmmmko.oojjjjzjjno...',
-    '..okmmkko..ouuuuzuuuo...',
-    '...ooooo...oPPppqqppo...',
-    '..........oPqqo.oPPppo..',
-    '.........oqqpo...oPpppo.',
-    '.........oTto.....oTTtto',
-    '........oTTtto....oxxxxo',
-    '........oxxxxo..........',
-    '.......sssssssssssssss..',
-    '........................',
-    '........................',
+    '......oooooo......',
+    '.....oHHhhHho.....',
+    '....oHHhhhhHho....',
+    '....oodddddMLLo...',
+    '....oHhhHhdMLLlo..',
+    '....oodddddMllo...',
+    '.....ofSSfffgo....',
+    '.....offwofwoo....',
+    '.....ofefoffeo....',
+    '...oo.oRRrrvoo....',
+    '..ocMorRrrvvvvo...',
+    '..oKKkorvoGjjjoo..',
+    '..oKkkkoGGjjzjjoo.',
+    '..oKykkkoGjjzyjnzo',
+    '..oKkmkkozGjzjnoo.',
+    '...okmkkouuuzuuo..',
+    '....ooooPPppqqpo..',
+    '.......oPqo.oPPpo.',
+    '......oqqpo..oPppo',
+    '......oTto...oTTto',
+    '.....oTTto...oxxxo',
+    '.....oxxxo........',
+    '.....ssssssssssss.',
+    '..................',
   ],
 ];
 
@@ -351,49 +335,261 @@ const ART: Record<string, [number, number, string]> = {
   shelf: [20, 14, '7,0,0,20,14 -10,2,2,16,2 -10,2,6,16,2 -10,2,10,16,2 -9,4,3,3,2 -11,10,7,4,2 -12,13,3,3,2'],
 };
 
-// Пиксель-арт спрайты лома (8x8) и тяжёлых предметов
-const SCRAP_SPRITES: Record<MetalKey, number[][]> = {
+// Вариативные пиксель-арт спрайты металлолома (14x14, по 3 уникальных варианта на каждый металл)
+const SCRAP_VARIANT_COUNT = 3;
+const SCRAP_CHAR_PALETTE: Record<string, string> = {
+  '.': '',
+  'o': '#18202c', // тёмный контур
+  's': 'rgba(12,18,28,0.3)', // тень на земле
+  // Железо / сталь + лёгкая ржавчина
+  'I': '#a8b5c4', 'i': '#7a8796', 'd': '#4c5766', 'r': '#9c5636',
+  // Алюминий (светло-серебристый)
+  'W': '#f5f9ff', 'A': '#d8e3ee', 'a': '#a7b7c9', 'b': '#718296',
+  // Медь (тёплая рыжая)
+  'C': '#f5a65b', 'c': '#d47431', 'k': '#8f4419', 'u': '#387a6b',
+  // Золото / редкий металл + платы
+  'Y': '#fff6a8', 'y': '#ffd53d', 'g': '#cf9218', 'p': '#2e7d46', 'q': '#1c522d',
+};
+
+const SCRAP_VARIANTS: Record<MetalKey, string[][]> = {
   iron: [
-    [0,0,1,1,1,1,0,0],
-    [0,1,10,9,9,7,1,0],
-    [1,10,9,1,1,9,7,1],
-    [1,9,1,0,0,1,7,1],
-    [1,9,1,0,0,1,7,1],
-    [1,9,9,1,1,7,7,1],
-    [0,1,7,7,7,7,1,0],
-    [0,0,1,1,1,1,0,0],
+    // 0: Арматура (скрещённые ребристые прутья со ржавчиной)
+    [
+      '..............',
+      '.........ooo..',
+      '..ooo...oIio..',
+      '.oIio..oIido..',
+      '.oIidooIiro...',
+      '..oIidIido....',
+      '...oIirio.....',
+      '...oIdIido....',
+      '..oIidoIido...',
+      '.oIiro..oIio..',
+      '.oido....oio..',
+      '..oo......oo..',
+      '..ssssssssss..',
+      '..............',
+    ],
+    // 1: Погнутый лист металла с заклёпками
+    [
+      '..............',
+      '....ooooooo...',
+      '...oIIIIIIio..',
+      '..oIdIIIIdIio.',
+      '..oIiiiiiiido.',
+      '.oIiriiiiiiido',
+      '.oIiiiiiiiido.',
+      '.oIdiiiiiidIio',
+      '..oIiiiiiiido.',
+      '..odddddddddo.',
+      '...ooooooooo..',
+      '..ssssssssss..',
+      '..............',
+      '..............',
+    ],
+    // 2: Шестерня и обломок трубы
+    [
+      '..............',
+      '....oo..oo....',
+      '...oIiooIio...',
+      '..oIIiiiiIIo..',
+      '.oIiiiooiiiIo.',
+      '.oIio....oiIo.',
+      '..oIio..oiiIo.',
+      '..oIriooiiIio.',
+      '.oIiiiiiidIio.',
+      '..oIiddddiio..',
+      '...oo.oo.oo...',
+      '..ssssssssss..',
+      '..............',
+      '..............',
+    ],
   ],
   alu: [
-    [0,0,1,1,1,1,0,0],
-    [0,1,8,10,10,9,1,0],
-    [0,1,10,8,10,9,1,0],
-    [0,1,10,10,10,9,1,0],
-    [0,1,8,10,9,9,1,0],
-    [0,1,10,10,9,7,1,0],
-    [0,1,9,9,7,7,1,0],
-    [0,0,1,1,1,1,0,0],
+    // 0: Светлый рифлёный алюминиевый лист
+    [
+      '..............',
+      '...oooooooo...',
+      '..oWWWWWWAAo..',
+      '.oWAAWWAAWWao.',
+      '.oWAAWWAAWWao.',
+      '.oWAAWWAAWWbo.',
+      '.oAAaAAaAAabo.',
+      '.oAAaAAaAAabo.',
+      '..oabbbbbabo..',
+      '...oooooooo...',
+      '..ssssssssss..',
+      '..............',
+      '..............',
+      '..............',
+    ],
+    // 1: Мятые алюминиевые банки и трубка
+    [
+      '..............',
+      '.......oooo...',
+      '..oooo.oWWao..',
+      '.oWWWaooAAbo..',
+      '.oAAaaooWAAo..',
+      '.oWAAbo.oAbo..',
+      '.oAAabo..oo...',
+      '..oabbo.oooo..',
+      '...oooo.oWWao.',
+      '........oAAbo.',
+      '........oooo..',
+      '..ssssssssss..',
+      '..............',
+      '..............',
+    ],
+    // 2: Алюминиевый радиатор / автодеталь
+    [
+      '..............',
+      '..oooooooooo..',
+      '.oWWWWWWWWWWo.',
+      '.oWabWabWabWo.',
+      '.oWabWabWabAo.',
+      '.oWabWabWabAo.',
+      '.oAabAabAabAo.',
+      '.oAabAabAabbo.',
+      '.obbbbbbbbbbo.',
+      '..oooooooooo..',
+      '..ssssssssss..',
+      '..............',
+      '..............',
+      '..............',
+    ],
   ],
   copper: [
-    [0,0,1,1,1,1,0,0],
-    [0,1,3,11,11,11,1,0],
-    [1,3,11,1,1,11,12,1],
-    [1,11,1,4,11,1,12,1],
-    [1,11,1,11,12,1,12,1],
-    [1,11,11,1,1,12,12,1],
-    [0,1,12,12,12,12,1,0],
-    [0,0,1,1,1,1,0,0],
+    // 0: Бухта медного кабеля
+    [
+      '..............',
+      '....oooooo....',
+      '..ooCCCCCCoo..',
+      '.oCCcckkccCCo.',
+      '.oCcko..okCCo.',
+      '.oCco.oo.ocCo.',
+      '.oCco.oo.ocko.',
+      '.oCcko..okcko.',
+      '.oCcckkkkccko.',
+      '..ooccccckoo..',
+      '....oooooo....',
+      '..ssssssssss..',
+      '..............',
+      '..............',
+    ],
+    // 1: Связка медных труб
+    [
+      '..............',
+      '........ooo...',
+      '.......oCCco..',
+      '.....ooCCcko..',
+      '...ooCCccko...',
+      '..oCCcckko....',
+      '.oCCcckooo....',
+      '.oCckkoCCco...',
+      '..oookCCcko...',
+      '....oCCcko....',
+      '....ockko.....',
+      '...sssssssss..',
+      '..............',
+      '..............',
+    ],
+    // 2: Медная обмотка / катушка мотора
+    [
+      '..............',
+      '...oooooooo...',
+      '..oIIiiiiIIo..',
+      '..oCCCCCCCko..',
+      '..occcccccko..',
+      '..oCCCCCCCko..',
+      '..occcccccko..',
+      '..oCCuCCCCko..',
+      '..oIIddddIIo..',
+      '...oooooooo...',
+      '..ssssssssss..',
+      '..............',
+      '..............',
+      '..............',
+    ],
   ],
   rare: [
-    [0,0,0,1,1,0,0,0],
-    [0,0,1,4,4,1,0,0],
-    [0,1,8,4,4,3,1,0],
-    [1,8,4,4,4,4,3,1],
-    [1,4,4,4,8,4,3,1],
-    [0,1,4,4,3,3,1,0],
-    [0,0,1,3,3,1,0,0],
-    [0,0,0,1,1,0,0,0],
+    // 0: Микросхема с золотыми дорожками и контактами
+    [
+      '..............',
+      '..oooooooooo..',
+      '.opppYYppYYpo.',
+      '.opYppppppYpo.',
+      '.opYpoooopYpo.',
+      '.opp.oYYo.ppo.',
+      '.opp.oyyo.ppo.',
+      '.opppoooopppo.',
+      '.oqqqqqqqqqqo.',
+      '..oYgoYgoYgo..',
+      '...oo.oo.oo...',
+      '..ssssssssss..',
+      '..............',
+      '..............',
+    ],
+    // 1: Сверкающий золотой слиток
+    [
+      '..............',
+      '.....oY.......',
+      '....oYYo......',
+      '...ooYooooo...',
+      '..oYYYYYYYYo..',
+      '.oYYyyyyyyggo.',
+      '.oYyyyyyyyggo.',
+      '.oYyyyyyyyggo.',
+      '.oggggggggggo.',
+      '..oooooooooo..',
+      '..ssssssssss..',
+      '..............',
+      '..............',
+      '..............',
+    ],
+    // 2: Позолоченные разъёмы и самородок
+    [
+      '..............',
+      '......oY......',
+      '....ooYYoo....',
+      '...oYYYYyyo...',
+      '..oYYyyyyggo..',
+      '..oYyyyygggo..',
+      '.ooYYyygggyoo.',
+      '.oYYyyggyyggo.',
+      '.oggggggggggo.',
+      '..oooooooooo..',
+      '..ssssssssss..',
+      '..............',
+      '..............',
+      '..............',
+    ],
   ],
 };
+
+function renderScrapSprites(scene: Phaser.Scene, scale = 2) {
+  KEYS.forEach(metal => {
+    SCRAP_VARIANTS[metal].forEach((rows, vi) => {
+      const keys = vi === 0 ? [`scrap-${metal}`, `scrap-${metal}-0`] : [`scrap-${metal}-${vi}`];
+      keys.forEach(key => {
+        if (scene.textures.exists(key)) return;
+        const h = rows.length, w = rows[0].length;
+        const c = document.createElement('canvas');
+        c.width = w * scale; c.height = h * scale;
+        const ctx = c.getContext('2d')!;
+        ctx.imageSmoothingEnabled = false;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const col = SCRAP_CHAR_PALETTE[rows[y][x]];
+            if (!col) continue;
+            ctx.fillStyle = col;
+            ctx.fillRect(x * scale, y * scale, scale, scale);
+          }
+        }
+        scene.textures.addCanvas(key, c)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      });
+    });
+  });
+}
 
 const HEAVY_SPRITES: number[][][] = [
   // Холодильник (12x14)
@@ -1773,7 +1969,7 @@ function ensureSprites(scene: Phaser.Scene) {
       repeat: -1,
     });
   }
-  KEYS.forEach(k => renderPixelArt(scene, SCRAP_SPRITES[k], SPRITE_PALETTE, `scrap-${k}`, 2));
+  renderScrapSprites(scene, 2);
   HEAVY_SPRITES.forEach((m, i) => renderPixelArt(scene, m, SPRITE_PALETTE, `heavy-${i}`, 2));
   renderBuildingSprites(scene);
   // 14: зелёный, 15: голубой, 16: красный, 17: светлое дерево
@@ -4416,7 +4612,7 @@ class Main extends Phaser.Scene {
       if (d > 18) {
         if (d < 80) { // после телепорта след не ставим
           const side = this.stepNext % 2 ? 4 : -4;
-          this.steps[this.stepNext].setPosition(x - (dy / d) * side, y + 19 + (dx / d) * side).setRotation(Math.atan2(dy, dx) + Math.PI / 2).setAlpha(0.55).setVisible(true);
+          this.steps[this.stepNext].setPosition(x - (dy / d) * side, y + 16 + (dx / d) * side).setRotation(Math.atan2(dy, dx) + Math.PI / 2).setAlpha(0.55).setVisible(true);
           this.stepNext = (this.stepNext + 1) % this.steps.length;
         }
         this.stepX = x; this.stepY = y;
@@ -6045,7 +6241,7 @@ class Main extends Phaser.Scene {
     const heavyIdx = fac
       ? (Math.random() < FACTORY_HEAVY_CHANCE ? 0 : undefined)
       : (Math.random() < 0.012 ? Phaser.Math.Between(0, 1) : undefined);
-    const texKey = heavyIdx !== undefined ? `heavy-${heavyIdx}` : `scrap-${metal}`;
+    const texKey = heavyIdx !== undefined ? `heavy-${heavyIdx}` : `scrap-${metal}-${Phaser.Math.Between(0, SCRAP_VARIANT_COUNT - 1)}`;
     const isHidden = heavyIdx === undefined ? hidden : false;
 
     const p = this.pilePool.pop() ?? (this.add.image(x, y, texKey).setDepth(5) as Pile);
@@ -7083,7 +7279,7 @@ class TutorialScene extends Phaser.Scene {
 
     // 5 куч лома (не пропадают и не удаляются)
     TUT_PILES_DEF.forEach(d => {
-      const img = this.add.image(d.x, d.y, `scrap-${d.metal}`).setDepth(5);
+      const img = this.add.image(d.x, d.y, `scrap-${d.metal}-${this.piles.length % SCRAP_VARIANT_COUNT}`).setDepth(5);
       this.piles.push({ img, metal: d.metal, taken: false });
     });
 
