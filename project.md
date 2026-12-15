@@ -16,7 +16,7 @@
 - **Основные файлы:**
   - `src/main.ts` (~10400 строк) — вся логика игры, сцены `Main` и `TutorialScene`, пиксель-арт спрайты, процедурный Web Audio звук, HTML/CSS интерфейс, сохранения.
   - `src/firebase.ts` — интеграция Firebase Web SDK (Authentication Email/Password + Cloud Firestore облачные сейвы `users/{uid}` для веб-версии).
-  - `src/multiplayer.ts` — гибридный мультиплеер реального времени: по умолчанию **Trystero (WebRTC P2P через Nostr, безлимит, ~16 Гц)** с автоматическим переключением на **Supabase Realtime (WebSocket Broadcast + Presence)** при недоступности P2P/релеев; режим (`Trystero` / `Supabase`) переключается в Настройках → «Сохранение».
+  - `src/multiplayer.ts` — гибридный мультиплеер реального времени: по умолчанию **Trystero (`@trystero-p2p/supabase`)** — WebRTC-рукопожатие через наш Supabase, а все пакеты координат летят напрямую по WebRTC DataChannel (~16 Гц, 0 расхода квоты), с автоматическим переключением на **Supabase Realtime Broadcast** при проблемах с мобильным NAT (`peer-connect-failed` / `handshake-failed` / `relay-failed`); режим (`Trystero` / `Supabase`) переключается в Настройках → «Сохранение».
   - `index.html` — подключает `https://telegram.org/js/telegram-web-app.js`, настраивает mobile viewport и `touch-action: none`.
   - `netlify/functions/stars.ts` — Netlify Function для создания инвойсов Telegram Stars (`XTR`) и обработки webhook (`pre_checkout_query`, `/start`).
   - `netlify/functions/leaderboard.ts` — Netlify Function для глобального топа игроков (`@netlify/blobs`, топ-50, верификация Telegram `initData`).

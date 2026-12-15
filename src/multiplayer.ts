@@ -1,5 +1,5 @@
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
-import { joinRoom, getRelaySockets, type Room, type MessageAction } from 'trystero';
+import { joinRoom, type Room, type MessageAction } from '@trystero-p2p/supabase';
 
 const SUPABASE_URL = 'https://wiyeqnvgiuljodeshlmr.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_L4uL4vXUgqmZdO40BnmY8g_tWdseDol';
@@ -43,15 +43,15 @@ export class MultiplayerClient {
   private onUpdate: (players: MpPlayer[]) => void;
   private onStatus?: (status: MpStatus) => void;
 
-  // Supabase state
+  // Supabase Broadcast + Presence fallback / direct mode
   private channel: RealtimeChannel | null = null;
   private sbSubscribed = false;
 
-  // Trystero state
+  // Trystero (WebRTC P2P с signaling через наш Supabase)
   private room: Room | null = null;
   private trPosAction: MessageAction<PosPacket> | null = null;
   private peerToPlayerId = new Map<string, string>();
-  private fallbackTimer?: number;
+  private natFallbackTimer?: number;
 
   constructor(onUpdate: (players: MpPlayer[]) => void, onStatus?: (status: MpStatus) => void) {
     this.onUpdate = onUpdate;
@@ -92,13 +92,27 @@ export class MultiplayerClient {
     }
   }
 
+  private triggerSupabaseFallback() {
+    if (this.mode !== 'trystero' || this.channel) return;
+    this.cleanupTrystero();
+    this.connectSupabase(true);
+  }
+
   private connectTrystero() {
     if (typeof RTCPeerConnection === 'undefined') {
       this.connectSupabase(true);
       return;
     }
     try {
-      const room = joinRoom({ appId: 'scrap-city-game-v1' }, 'scrap-city-world');
+      // Signaling (рукопожатие) идёт через наш Supabase — пара сообщений при входе,
+      // а все пакеты координат летят напрямую по WebRTC DataChannel с 0 расхода квоты.
+      const room = joinRoom(
+        {
+          appId: SUPABASE_URL,
+          relayConfig: { supabaseKey: SUPABASE_KEY },
+        },
+        'scrap-city-world',
+      );
       const posAction = room.makeAction<PosPacket>('pos');
       this.room = room;
       this.trPosAction = posAction;
@@ -130,6 +144,10 @@ export class MultiplayerClient {
       });
 
       room.onPeerJoin(ctx => {
+        if (this.natFallbackTimer) {
+          window.clearTimeout(this.natFallbackTimer);
+          this.natFallbackTimer = undefined;
+        }
         if (this.lastTracked && this.trPosAction) {
           void this.trPosAction.send(this.lastTracked, { target: ctx.peerId }).catch(() => {});
         }
@@ -143,41 +161,36 @@ export class MultiplayerClient {
       });
 
       room.onError(err => {
-        if (err.code === 'relay-failed' && this.mode === 'trystero' && this.room) {
-          this.cleanupTrystero();
-          this.connectSupabase(true);
+        if (this.mode !== 'trystero' || !this.room) return;
+        if (err.code === 'relay-failed') {
+          this.triggerSupabaseFallback();
+          return;
+        }
+        // Если пир не пробился через мобильный NAT — даём 3.5 сек на переподключение, иначе fallback на Supabase Broadcast
+        if (err.code === 'peer-connect-failed' || err.code === 'handshake-failed') {
+          if (!this.natFallbackTimer) {
+            this.natFallbackTimer = window.setTimeout(() => {
+              this.natFallbackTimer = undefined;
+              if (!this.room || this.mode !== 'trystero') return;
+              const activePeers = Object.keys(this.room.getPeers()).length;
+              if (activePeers === 0) {
+                this.triggerSupabaseFallback();
+              }
+            }, 3500);
+          }
         }
       });
 
       this.setStatus('trystero');
-
-      // Проверяем через 4.5 сек, удалось ли подключиться хотя бы к одному Nostr-релею;
-      // если сеть/WebView блокирует релеи или P2P — автоматически переходим на Supabase.
-      this.fallbackTimer = window.setTimeout(() => {
-        if (!this.room || this.mode !== 'trystero') return;
-        let hasOpenRelay = false;
-        try {
-          const sockets = getRelaySockets();
-          hasOpenRelay = Object.values(sockets).some(ws => ws && ws.readyState === WebSocket.OPEN);
-        } catch {
-          hasOpenRelay = false;
-        }
-        const hasPeers = Object.keys(this.room.getPeers()).length > 0;
-        if (!hasOpenRelay && !hasPeers) {
-          this.cleanupTrystero();
-          this.connectSupabase(true);
-        }
-      }, 4500);
     } catch {
-      this.cleanupTrystero();
-      this.connectSupabase(true);
+      this.triggerSupabaseFallback();
     }
   }
 
   private cleanupTrystero() {
-    if (this.fallbackTimer) {
-      window.clearTimeout(this.fallbackTimer);
-      this.fallbackTimer = undefined;
+    if (this.natFallbackTimer) {
+      window.clearTimeout(this.natFallbackTimer);
+      this.natFallbackTimer = undefined;
     }
     if (this.room) {
       try { void this.room.leave(); } catch { /* ignore */ }
