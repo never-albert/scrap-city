@@ -1,4 +1,16 @@
 import Phaser from 'phaser';
+import {
+  fbGetUser,
+  fbWaitInitialAuth,
+  fbRegister,
+  fbLogin,
+  fbResetPassword,
+  fbLogout,
+  fbLoadCloudSave,
+  fbSaveCloudSaveNow,
+  fbScheduleCloudSave,
+  fbErrorText,
+} from './firebase';
 
 const tg = (window as unknown as {
   Telegram?: {
@@ -1134,7 +1146,7 @@ const CITY_EVENTS: Record<CityEventKey, { title: string; hud: string; desc: stri
 const EVENT_KEYS = Object.keys(CITY_EVENTS) as CityEventKey[];
 const BUYER_POS = { x: 844, y: 608 };
 
-const LOCKED_MODALS = new Set(['lockpick', 'case', 'menu', 'door', 'saveIO', 'donate', 'leaderboard', 'admin']);
+const LOCKED_MODALS = new Set(['lockpick', 'case', 'menu', 'door', 'saveIO', 'donate', 'leaderboard', 'admin', 'auth']);
 const GRID_CELL = 400;
 
 type InvKey = MetalKey | 'cases' | 'lockpicks' | 'wood' | 'bows';
@@ -2912,7 +2924,9 @@ function saveState(forceCloud = false): boolean {
     cloudPush(json, forceCloud);
     return true;
   }
-  return safeSetItem(SAVE, json);
+  const ok = safeSetItem(SAVE, json);
+  if (fbGetUser()) fbScheduleCloudSave(state, forceCloud);
+  return ok;
 }
 
 function encodeSave(json: string): string {
@@ -4221,6 +4235,7 @@ class Main extends Phaser.Scene {
     else if (kind === 'daily') this.renderDaily();
     else if (kind === 'donate') this.renderDonate();
     else if (kind === 'admin') { if (!isAdminUser()) { this.closeInventory(); return; } this.input.keyboard?.disableGlobalCapture(); this.renderAdmin(); }
+    else if (kind === 'auth') { if (isTgMiniApp) { this.closeInventory(); return; } this.input.keyboard?.disableGlobalCapture(); this.renderAuth(); }
     else if (kind === 'saveIO') { if (isTgMiniApp) return; this.input.keyboard?.disableGlobalCapture(); this.renderSaveIO(); }
     this.treeEl.style.display = 'flex';
   }
@@ -4365,7 +4380,8 @@ class Main extends Phaser.Scene {
 
     const meta = this.menuEl.appendChild(document.createElement('div'));
     meta.className = 'menu-meta';
-    meta.innerHTML = `Ур. ${state.level} • $${Math.floor(state.money)}<br>Бригада: ${state.workers} чел.`;
+    const fbUser = !isTgMiniApp ? fbGetUser() : null;
+    meta.innerHTML = `Ур. ${state.level} • $${Math.floor(state.money)}<br>Бригада: ${state.workers} чел.${fbUser?.email ? `<br><span style="color:#69f0ae">${fbUser.email}</span>` : ''}`;
 
     const wrap = this.menuEl.appendChild(document.createElement('div'));
     wrap.className = 'menu-wrap';
@@ -4400,6 +4416,11 @@ class Main extends Phaser.Scene {
     mkItem('ТОП ИГРОКОВ', () => {
       this.openModal('leaderboard');
     });
+    if (!isTgMiniApp) {
+      mkItem(fbGetUser() ? 'АККАУНТ' : 'ВОЙТИ / АККАУНТ', () => {
+        this.openModal('auth');
+      });
+    }
     mkItem('ДОНАТ', () => {
       this.openModal('donate');
     }, 'star');
@@ -7034,6 +7055,234 @@ class Main extends Phaser.Scene {
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
   }
 
+  // ---------- Аккаунт Firebase (веб: почта + пароль, облачные сейвы Firestore) ----------
+  authTab: 'login' | 'register' = 'login';
+
+  applyCloudSave(rawState: unknown) {
+    const res = loadAndSanitizeState(rawState);
+    Object.assign(state, res.state);
+    ensureCrew();
+    this.bag = state.bag;
+    safeSetItem(SAVE, JSON.stringify(state));
+    this.lastHudSnap = '';
+    this.lastShopSnap = '';
+    this.lastLvlSnap = '';
+    this.lastHotbarSnap = '';
+    this.updateHtmlHud();
+    this.updateHotbar();
+    this.drawLevel();
+    this.updateCityBusLabel();
+    this.refreshBowBenches();
+    this.updateFactoryGate();
+    if (this.menuEl && this.menuOpen) this.showMenu();
+  }
+
+  renderAuth() {
+    if (isTgMiniApp) { this.closeInventory(); return; }
+    const win = this.panel('Облачный аккаунт');
+    win.style.width = 'min(420px, 94vw)';
+    const user = fbGetUser();
+
+    if (user) {
+      const card = win.appendChild(document.createElement('div'));
+      card.className = 'ui-card green';
+      card.style.flexDirection = 'column';
+      card.style.alignItems = 'stretch';
+      card.style.gap = '6px';
+      card.innerHTML =
+        `<div style="font-size:12px;color:#90a4ae">Выполнен вход (Firebase Cloud)</div>` +
+        `<div style="font-size:15px;font-weight:800;color:#69f0ae;word-break:break-all">${user.email || user.uid}</div>` +
+        `<div style="font-size:12px;color:#cfd8dc">Ур. ${state.level} · Баланс: ${fmtUsd(state.money)}</div>`;
+
+      const status = win.appendChild(document.createElement('div'));
+      status.style.cssText = 'font-size:12px;color:#90a4ae;min-height:18px;margin:4px 0 8px';
+      status.textContent = 'Прогресс автоматически синхронизируется с облаком.';
+
+      const row = win.appendChild(document.createElement('div'));
+      row.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:8px';
+
+      const pushBtn = this.btn(row, 'Сохранить в облако', async () => {
+        pushBtn.disabled = true;
+        status.textContent = 'Сохранение в облако...';
+        try {
+          await fbSaveCloudSaveNow(user.uid, state, user.email);
+          status.style.color = '#69f0ae';
+          status.textContent = 'Сохранение успешно загружено в облако!';
+          audio.buy();
+          haptics.notify('success');
+        } catch (err) {
+          status.style.color = '#ff8a80';
+          status.textContent = fbErrorText(err);
+          audio.error();
+        } finally {
+          pushBtn.disabled = false;
+        }
+      }, '#2e7d32');
+
+      const pullBtn = this.btn(row, 'Загрузить из облака', async () => {
+        pullBtn.disabled = true;
+        status.textContent = 'Загрузка из облака...';
+        try {
+          const cloud = await fbLoadCloudSave(user.uid);
+          if (!cloud) {
+            status.style.color = '#ffd54f';
+            status.textContent = 'В облаке ещё нет сохранения для этого аккаунта.';
+          } else {
+            this.applyCloudSave(cloud.state);
+            status.style.color = '#69f0ae';
+            status.textContent = 'Облачное сохранение загружено!';
+            audio.levelUp();
+            haptics.notify('success');
+            this.showToast('Прогресс загружен из облака!');
+            this.renderAuth();
+          }
+        } catch (err) {
+          status.style.color = '#ff8a80';
+          status.textContent = fbErrorText(err);
+          audio.error();
+        } finally {
+          pullBtn.disabled = false;
+        }
+      }, '#1565c0');
+
+      const outBtn = this.btn(row, 'Выйти из аккаунта', async () => {
+        outBtn.disabled = true;
+        try {
+          await fbSaveCloudSaveNow(user.uid, state, user.email).catch(() => {});
+          await fbLogout();
+          this.showToast('Вы вышли из аккаунта');
+          if (this.menuEl && this.menuOpen) this.showMenu();
+          if (this.settingsOpen) this.renderSettings();
+          this.renderAuth();
+        } catch (err) {
+          status.style.color = '#ff8a80';
+          status.textContent = fbErrorText(err);
+          outBtn.disabled = false;
+        }
+      }, '#546e7a');
+
+      this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
+      return;
+    }
+
+    const tabs = win.appendChild(document.createElement('div'));
+    tabs.className = 'shop-tabs';
+    tabs.style.marginBottom = '10px';
+    (['login', 'register'] as const).forEach(t => {
+      const tb = tabs.appendChild(document.createElement('button'));
+      tb.className = `shop-tab${this.authTab === t ? ' active' : ''}`;
+      tb.style.padding = '8px 10px';
+      tb.style.fontSize = '13px';
+      tb.textContent = t === 'login' ? 'Вход' : 'Регистрация';
+      tb.onclick = () => { this.authTab = t; this.renderAuth(); };
+    });
+
+    const form = win.appendChild(document.createElement('form'));
+    form.style.cssText = 'display:flex;flex-direction:column;gap:8px;text-align:left;margin-bottom:8px';
+    const inputCss = 'width:100%;box-sizing:border-box;padding:9px 11px;background:#141b21;color:#fff;border:1.5px solid #455a64;border-radius:7px;font:inherit;font-size:14px';
+
+    const emailIn = form.appendChild(document.createElement('input'));
+    emailIn.type = 'email';
+    emailIn.required = true;
+    emailIn.autocomplete = 'email';
+    emailIn.placeholder = 'Почта (email)';
+    emailIn.style.cssText = inputCss;
+
+    const passIn = form.appendChild(document.createElement('input'));
+    passIn.type = 'password';
+    passIn.required = true;
+    passIn.minLength = 6;
+    passIn.autocomplete = this.authTab === 'login' ? 'current-password' : 'new-password';
+    passIn.placeholder = 'Пароль (от 6 символов)';
+    passIn.style.cssText = inputCss;
+
+    let pass2In: HTMLInputElement | null = null;
+    if (this.authTab === 'register') {
+      pass2In = form.appendChild(document.createElement('input'));
+      pass2In.type = 'password';
+      pass2In.required = true;
+      pass2In.minLength = 6;
+      pass2In.autocomplete = 'new-password';
+      pass2In.placeholder = 'Повторите пароль';
+      pass2In.style.cssText = inputCss;
+    }
+
+    const errEl = form.appendChild(document.createElement('div'));
+    errEl.style.cssText = 'font-size:12px;color:#ff8a80;min-height:16px;text-align:center';
+
+    const submitBtn = form.appendChild(document.createElement('button'));
+    submitBtn.type = 'submit';
+    submitBtn.textContent = this.authTab === 'login' ? 'Войти' : 'Создать аккаунт';
+    submitBtn.style.cssText = 'background:#2e7d32;margin:2px 0;padding:10px;font-weight:700';
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const email = emailIn.value.trim();
+      const pass = passIn.value;
+      if (!email || pass.length < 6) {
+        errEl.textContent = 'Введите почту и пароль (минимум 6 символов).';
+        return;
+      }
+      if (this.authTab === 'register' && pass2In && pass !== pass2In.value) {
+        errEl.textContent = 'Пароли не совпадают.';
+        return;
+      }
+      submitBtn.disabled = true;
+      errEl.style.color = '#90a4ae';
+      errEl.textContent = this.authTab === 'login' ? 'Выполняется вход...' : 'Регистрация...';
+      try {
+        if (this.authTab === 'register') {
+          const u = await fbRegister(email, pass);
+          await fbSaveCloudSaveNow(u.uid, state, u.email).catch(() => {});
+          this.showToast('Аккаунт создан! Прогресс сохранён в облако.');
+        } else {
+          const u = await fbLogin(email, pass);
+          const cloud = await fbLoadCloudSave(u.uid).catch(() => null);
+          if (cloud) {
+            this.applyCloudSave(cloud.state);
+            this.showToast('Вход выполнен! Облачное сохранение загружено.');
+          } else {
+            await fbSaveCloudSaveNow(u.uid, state, u.email).catch(() => {});
+            this.showToast('Вход выполнен! Текущий прогресс сохранён в облако.');
+          }
+        }
+        audio.levelUp();
+        haptics.notify('success');
+        if (this.menuEl && this.menuOpen) this.showMenu();
+        if (this.settingsOpen) this.renderSettings();
+        this.renderAuth();
+      } catch (err) {
+        errEl.style.color = '#ff8a80';
+        errEl.textContent = fbErrorText(err);
+        audio.error();
+        haptics.notify('error');
+        submitBtn.disabled = false;
+      }
+    };
+
+    const foot = win.appendChild(document.createElement('div'));
+    foot.style.cssText = 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap';
+    if (this.authTab === 'login') {
+      this.btn(foot, 'Забыли пароль?', async () => {
+        const email = emailIn.value.trim();
+        if (!email) {
+          errEl.style.color = '#ff8a80';
+          errEl.textContent = 'Сначала введите почту выше.';
+          return;
+        }
+        try {
+          await fbResetPassword(email);
+          errEl.style.color = '#69f0ae';
+          errEl.textContent = 'Письмо для сброса пароля отправлено на почту.';
+        } catch (err) {
+          errEl.style.color = '#ff8a80';
+          errEl.textContent = fbErrorText(err);
+        }
+      }, '#455a64');
+    }
+    this.btn(foot, 'Закрыть', () => this.closeInventory(), '#c62828');
+  }
+
   // ---------- Топ игроков (глобальный рейтинг на Netlify) ----------
   lastLbSyncAt = 0;
 
@@ -7045,6 +7294,13 @@ class Main extends Phaser.Scene {
         ? `@${u.username}`
         : `${u?.first_name || ''} ${u?.last_name || ''}`.trim() || 'Игрок Telegram';
       return { id, name, initData: tg.initData };
+    }
+    const fbUser = fbGetUser();
+    if (fbUser) {
+      const id = `fb_${fbUser.uid.slice(0, 16)}`;
+      const emailNick = fbUser.email ? fbUser.email.split('@')[0].slice(0, 20) : '';
+      const name = state.playerName.trim() || emailNick || `Игрок ${fbUser.uid.slice(-4)}`;
+      return { id, name, initData: '' };
     }
     if (!state.playerId) {
       state.playerId = `brw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -7491,6 +7747,11 @@ class Main extends Phaser.Scene {
     mk('ТОП ИГРОКОВ', () => {
       this.openModal('leaderboard');
     });
+    if (!isTgMiniApp) {
+      mk(fbGetUser() ? 'АККАУНТ' : 'ВОЙТИ / АККАУНТ', () => {
+        this.openModal('auth');
+      });
+    }
     if (isAdminUser()) {
       mk('АДМИН-ПАНЕЛЬ', () => {
         this.openModal('admin');
@@ -7691,6 +7952,17 @@ class Main extends Phaser.Scene {
       }));
     } else {
       if (!isTgMiniApp) {
+        const fbUser = fbGetUser();
+        const authBtn = document.createElement('button');
+        authBtn.className = fbUser ? 'set-btn on' : 'set-btn';
+        authBtn.textContent = fbUser ? 'Управление' : 'Войти';
+        authBtn.onclick = () => this.openModal('auth');
+        addRow(
+          'Облачный аккаунт',
+          fbUser ? `Вход: ${fbUser.email || fbUser.uid} (облачные сейвы включены)` : 'Войдите по почте и паролю для синхронизации между устройствами',
+          authBtn,
+        );
+
         const ioBtn = document.createElement('button');
         ioBtn.className = 'set-btn teal';
         ioBtn.textContent = 'Открыть';
@@ -10124,5 +10396,32 @@ if (isTgMiniApp && tg?.CloudStorage?.getItems) {
     startOnce();
   });
 } else {
-  bootGame();
+  let started = false;
+  const startOnce = () => {
+    if (started) return;
+    started = true;
+    bootGame();
+  };
+  const fallback = window.setTimeout(startOnce, 2600);
+  void fbWaitInitialAuth(1800)
+    .then(async user => {
+      if (started || !user) return;
+      try {
+        const cloud = await fbLoadCloudSave(user.uid);
+        if (started || !cloud) return;
+        const localEmpty = state.level === 1 && state.money === 0 && state.stats.kg === 0 && state.workers === 0;
+        const cloudNewer = typeof cloud.updatedAt === 'number' && cloud.updatedAt >= state.lastSeen;
+        if (localEmpty || cloudNewer) {
+          const res = loadAndSanitizeState(cloud.state);
+          Object.assign(state, res.state);
+          ensureCrew();
+          saveWasRepaired = res.repaired;
+          safeSetItem(SAVE, JSON.stringify(state));
+        }
+      } catch { /* offline or firestore rules not configured yet */ }
+    })
+    .finally(() => {
+      window.clearTimeout(fallback);
+      startOnce();
+    });
 }
