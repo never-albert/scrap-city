@@ -844,7 +844,7 @@ const OFFLINE_SKILLS = [
 const PILES = [70, 90, 110, 135];
 const RARE = [0.015, 0.025, 0.035, 0.05];
 const SPEED_SKILLS = [1.00, 1.05, 1.10, 1.15];
-const MAGNET_SKILLS = [0, 75, 115, 165];
+const MAGNET_SKILLS = [0, 35, 60, 90];
 const STEALTH_SKILLS = [1.0, 0.8, 0.6, 0.4];
 const MECHANIC_SKILLS = [1.0, 1.25, 1.5, 2.0];
 const COSTS = [0, 1, 2, 2];
@@ -2337,7 +2337,7 @@ function injectUiStyles() {
   const css = document.createElement('style');
   css.id = 'scrap-ui-styles';
   css.textContent = `
-      .inv{position:fixed;inset:0;z-index:25;display:none;align-items:center;justify-content:center;background:rgba(10,14,18,0.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);font-family:'Segoe UI',system-ui,sans-serif;color:#fff;user-select:none;padding:12px;box-sizing:border-box}
+      .inv{position:fixed;inset:0;z-index:25;display:none;align-items:center;justify-content:center;background:rgba(10,14,18,0.8);font-family:'Segoe UI',system-ui,sans-serif;color:#fff;user-select:none;padding:12px;box-sizing:border-box}
       .inv-win{background:#1b232a;border:2px solid #2e3b48;border-radius:10px;padding:16px 18px;max-height:92vh;overflow-y:auto;box-shadow:0 16px 40px #000b;min-width:min(320px,92vw);box-sizing:border-box}
       .inv-head{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid #2e3b48;padding-bottom:8px;margin-bottom:12px}
       .inv-head h3{margin:0;font-size:18px;font-weight:800;letter-spacing:.5px}
@@ -2354,7 +2354,7 @@ function injectUiStyles() {
       .inv button{font:inherit;font-weight:700;font-size:14px;padding:9px 15px;background:#c62828;color:#fff;border:0;border-radius:6px;cursor:pointer;transition:filter .12s}
       .inv button:hover:not(:disabled){filter:brightness(1.12)}
       .inv button:disabled{opacity:.45;cursor:not-allowed}
-      .build-panel{position:fixed;top:0;left:0;bottom:0;width:clamp(220px,26vw,360px);z-index:12;display:none;flex-direction:column;background:rgba(20,27,34,0.95);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-right:2px solid #2e3b48;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;padding:14px;box-sizing:border-box;overflow-y:auto;user-select:none}
+      .build-panel{position:fixed;top:0;left:0;bottom:0;width:clamp(220px,26vw,360px);z-index:12;display:none;flex-direction:column;background:rgba(20,27,34,0.96);border-right:2px solid #2e3b48;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;padding:14px;box-sizing:border-box;overflow-y:auto;user-select:none}
       .build-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:18px;font-weight:800}
       .build-cat{font-size:12px;font-weight:700;text-transform:uppercase;color:#90a4ae;border-bottom:1px solid #2e3b48;padding-bottom:4px;margin:10px 0 8px}
       .build-item{width:100%;text-align:left;padding:10px;margin-bottom:8px;background:#242f38;color:#fff;border:1px solid #37474f;border-radius:7px;cursor:pointer;font:inherit;transition:background .12s,border-color .12s}
@@ -2370,7 +2370,7 @@ function injectUiStyles() {
       .sc-zone.bad{background:#c62828}
       .sc-cur{position:absolute;top:0;bottom:0;width:8px;background:#fdd835;transform:translateX(-50%);pointer-events:none}
       .ach-pop{position:fixed;left:50%;bottom:48px;transform:translateX(-50%);z-index:29;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;max-width:min(340px,90vw);font-family:'Segoe UI',system-ui,sans-serif;color:#fff}
-      .ach-card{background:rgba(20,27,36,0.94);backdrop-filter:blur(6px);border:1px solid #fdd835;border-left:4px solid #fdd835;padding:8px 14px;border-radius:8px;text-align:center;box-sizing:border-box;width:max-content;max-width:100%;box-shadow:0 8px 24px #0009;transition:opacity .35s}
+      .ach-card{background:rgba(20,27,36,0.96);border:1px solid #fdd835;border-left:4px solid #fdd835;padding:8px 14px;border-radius:8px;text-align:center;box-sizing:border-box;width:max-content;max-width:100%;box-shadow:0 8px 24px #0009;transition:opacity .35s}
       .ach-card b{display:block;color:#fdd835;font-size:13px}
       .ach-card small{display:block;color:#e3f2fd;font-size:12px}
       @media (max-width:500px){.ach-pop{bottom:auto;top:150px}}
@@ -2387,19 +2387,19 @@ function injectUiStyles() {
       .daily-cell.done{background:#1b5e2055;border-color:#69f0ae}
       .tut-top{position:fixed;top:10px;left:10px;right:10px;z-index:20;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;font-family:'Segoe UI',system-ui,sans-serif;color:#fff;user-select:none}
       .tut-bot{position:fixed;bottom:12px;left:10px;right:10px;z-index:20;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;font-family:'Segoe UI',system-ui,sans-serif;color:#fff;user-select:none}
-      .tut-box{width:min(540px,100%);box-sizing:border-box;background:rgba(20,27,34,0.92);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #37474f;border-radius:10px;padding:10px 14px;box-shadow:0 8px 24px #0008;pointer-events:auto}
+      .tut-box{width:min(540px,100%);box-sizing:border-box;background:rgba(20,27,34,0.95);border:1px solid #37474f;border-radius:10px;padding:10px 14px;box-shadow:0 8px 24px #0008;pointer-events:auto}
       .tut-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;font-size:13px;font-weight:700;color:#fdd835}
       .tut-text{font-size:14px;line-height:1.35;white-space:pre-line}
       .tut-skip{font:inherit;font-weight:700;font-size:12px;padding:5px 10px;background:#37474f;color:#fff;border:0;border-radius:6px;cursor:pointer;flex-shrink:0}
       .tut-skip.armed{background:#c62828}
-      .tut-hud{background:rgba(16,22,28,0.88);backdrop-filter:blur(4px);padding:5px 12px;font-size:13px;font-weight:700;border:1px solid #2e3b48;border-radius:8px;box-shadow:0 4px 12px #0006}
+      .tut-hud{background:rgba(16,22,28,0.93);padding:5px 12px;font-size:13px;font-weight:700;border:1px solid #2e3b48;border-radius:8px;box-shadow:0 4px 12px #0006}
       .tut-hire{pointer-events:auto;font:inherit;font-weight:700;font-size:14px;padding:10px 16px;background:#2e7d32;color:#fff;border:1px solid #66bb6a;border-radius:8px;cursor:pointer;box-shadow:0 4px 14px #0007}
-      .tut-note{pointer-events:auto;max-width:min(540px,100%);box-sizing:border-box;padding:9px 14px;background:rgba(27,94,32,0.92);backdrop-filter:blur(4px);border:1px solid #66bb6a;border-radius:8px;font-size:13px;font-weight:600;text-align:center;white-space:pre-line;cursor:pointer;box-shadow:0 6px 18px #0008}
+      .tut-note{pointer-events:auto;max-width:min(540px,100%);box-sizing:border-box;padding:9px 14px;background:rgba(27,94,32,0.95);border:1px solid #66bb6a;border-radius:8px;font-size:13px;font-weight:600;text-align:center;white-space:pre-line;cursor:pointer;box-shadow:0 6px 18px #0008}
       @media (max-height:450px){.tut-top{top:4px;gap:3px}.tut-bot{bottom:6px;gap:4px}.tut-box{padding:6px 10px}.tut-head{font-size:11px;margin-bottom:2px}.tut-text{font-size:12px;line-height:1.2}.tut-skip{font-size:11px;padding:3px 7px}.tut-hud{font-size:11px;padding:3px 8px}.tut-hire{font-size:12px;padding:6px 10px}.tut-note{font-size:12px;padding:5px 10px}}
-      .full-pill{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:11;display:none;background:rgba(183,28,28,0.92);backdrop-filter:blur(4px);border:1px solid #ff8a80;border-radius:8px;padding:6px 14px;font:700 13px 'Segoe UI',system-ui,sans-serif;color:#fff;text-align:center;pointer-events:none;box-shadow:0 4px 14px #0008}
+      .full-pill{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:11;display:none;background:rgba(183,28,28,0.95);border:1px solid #ff8a80;border-radius:8px;padding:6px 14px;font:700 13px 'Segoe UI',system-ui,sans-serif;color:#fff;text-align:center;pointer-events:none;box-shadow:0 4px 14px #0008}
       @media (max-width:480px){.full-pill{bottom:84px;font-size:12px;padding:5px 10px}}
       .toast-wrap{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:30;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;max-width:min(360px,92vw);font-family:'Segoe UI',system-ui,sans-serif}
-      .toast-item{pointer-events:auto;width:max-content;max-width:100%;box-sizing:border-box;padding:10px 14px;background:rgba(20,27,34,0.94);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;border:1px solid #2e7d32;border-left:4px solid #69f0ae;border-radius:8px;font-size:14px;font-weight:600;text-align:center;white-space:pre-line;cursor:pointer;box-shadow:0 8px 24px #0009;transition:opacity .35s,transform .35s}
+      .toast-item{pointer-events:auto;width:max-content;max-width:100%;box-sizing:border-box;padding:10px 14px;background:rgba(20,27,34,0.96);color:#fff;border:1px solid #2e7d32;border-left:4px solid #69f0ae;border-radius:8px;font-size:14px;font-weight:600;text-align:center;white-space:pre-line;cursor:pointer;box-shadow:0 8px 24px #0009;transition:opacity .35s,transform .35s}
       .menu-page{position:fixed;inset:0;z-index:15;display:none;flex-direction:column;justify-content:flex-start;align-items:flex-start;padding:clamp(28px,6vw,64px) clamp(24px,6vw,72px);box-sizing:border-box;background:linear-gradient(180deg,#12171c 0%,#1c242c 62%,#141a20 100%);font-family:'Segoe UI',system-ui,sans-serif;color:#fff;user-select:none;overflow:hidden}
       .menu-factory{position:fixed;inset:0 0 76px 0;pointer-events:none;z-index:0}
       .menu-factory svg{width:100%;height:100%;display:block}
@@ -2444,7 +2444,7 @@ function injectUiStyles() {
       .hammer-btn:hover{filter:brightness(1.12)}
       .hammer-btn.cancel{background:#c62828;border-color:#ef5350}
       .hud-root{position:fixed;top:8px;left:8px;z-index:10;display:none;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none;font-family:'Segoe UI',system-ui,sans-serif;color:#fff;user-select:none}
-      .hud-bar{pointer-events:auto;box-sizing:border-box;display:flex;flex-wrap:wrap;gap:5px;align-items:center;background:rgba(16,22,28,0.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #2e3b48;border-radius:8px;padding:6px 8px;box-shadow:0 4px 14px #0007}
+      .hud-bar{pointer-events:auto;box-sizing:border-box;display:flex;flex-wrap:wrap;gap:5px;align-items:center;background:rgba(16,22,28,0.92);border:1px solid #2e3b48;border-radius:8px;padding:6px 8px;box-shadow:0 4px 14px #0007}
       .hud-pill{display:inline-flex;align-items:center;gap:5px;background:#242f38;border:1px solid #37474f;border-radius:6px;padding:3px 8px;font-size:13px;font-weight:700;white-space:nowrap}
       .hud-pill.money{color:#69f0ae;border-color:#2e7d32}
       .hud-pill.rate{color:#80cbc4;font-size:12px}
@@ -2460,7 +2460,7 @@ function injectUiStyles() {
       .shop-toggle{display:inline-flex;align-items:center;gap:6px;background:rgba(27,94,32,0.92);color:#fff;border:1px solid #4caf50;border-radius:7px;padding:6px 12px;font:700 13px 'Segoe UI',system-ui,sans-serif;cursor:pointer;box-shadow:0 3px 10px #0006}
       .shop-toggle:hover{filter:brightness(1.1)}
       .shop-dot{width:8px;height:8px;border-radius:50%;background:#fdd835;box-shadow:0 0 6px #fdd835;display:none}
-      .shop-list{display:flex;flex-direction:column;gap:4px;width:min(280px,calc(100vw - 20px));background:rgba(16,22,28,0.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #2e3b48;border-radius:8px;padding:6px;box-shadow:0 8px 20px #0008}
+      .shop-list{display:flex;flex-direction:column;gap:4px;width:min(280px,calc(100vw - 20px));background:rgba(16,22,28,0.94);border:1px solid #2e3b48;border-radius:8px;padding:6px;box-shadow:0 8px 20px #0008}
       .shop-row{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#242f38;border:1px solid #37474f;border-radius:6px;padding:6px 8px;color:#fff;font-size:12px;cursor:pointer;text-align:left;transition:background .12s,border-color .12s}
       .shop-row.can{border-color:#42a5f5;background:#1b3554}
       .shop-row.can:hover{background:#21436a}
@@ -2476,7 +2476,7 @@ function injectUiStyles() {
       .lvl-txt{font-size:12px;font-weight:700;white-space:nowrap}
       .lvl-sp{background:#fdd835;color:#111;font-size:11px;font-weight:800;padding:1px 6px;border-radius:10px}
       .dock{position:fixed;right:10px;bottom:10px;z-index:10;display:none;flex-direction:column;align-items:flex-end;gap:7px;font-family:'Segoe UI',system-ui,sans-serif}
-      .dock-btn{display:inline-flex;align-items:center;gap:7px;background:rgba(27,35,42,0.92);backdrop-filter:blur(4px);color:#fff;border:1px solid #455a64;border-radius:8px;padding:8px 12px;font:700 13px inherit;cursor:pointer;box-shadow:0 4px 12px #0007;position:relative}
+      .dock-btn{display:inline-flex;align-items:center;gap:7px;background:rgba(27,35,42,0.95);color:#fff;border:1px solid #455a64;border-radius:8px;padding:8px 12px;font:700 13px inherit;cursor:pointer;box-shadow:0 4px 12px #0007;position:relative}
       .dock-btn:hover{filter:brightness(1.14)}
       .dock-btn.bag{border-color:#8d6e63;background:rgba(78,52,46,0.92)}
       .dock-btn.tree{border-color:#9c27b0;background:rgba(74,20,140,0.92)}
@@ -2487,7 +2487,7 @@ function injectUiStyles() {
       .hud-pop{animation:hudPop .2s ease-out}
       .lvl-bar.hud-pop{animation:lvlPop .24s ease-out}
       .dock-btn:active,.shop-toggle:active,.shop-row.can:active,.inv button:active:not(:disabled),.set-btn:active,.hb-slot:active{transform:scale(0.96)}
-      .hotbar{position:fixed;left:50%;bottom:42px;transform:translateX(-50%);z-index:10;display:none;align-items:center;gap:4px;background:rgba(16,22,28,0.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #2e3b48;border-radius:10px;padding:4px;box-shadow:0 6px 18px #0008;font-family:'Segoe UI',system-ui,sans-serif;user-select:none}
+      .hotbar{position:fixed;left:50%;bottom:42px;transform:translateX(-50%);z-index:10;display:none;align-items:center;gap:4px;background:rgba(16,22,28,0.93);border:1px solid #2e3b48;border-radius:10px;padding:4px;box-shadow:0 6px 18px #0008;font-family:'Segoe UI',system-ui,sans-serif;user-select:none}
       .hb-slot{width:42px;height:42px;border-radius:7px;background:#1c252c;border:1.5px solid #37474f;cursor:pointer;position:relative;display:flex;align-items:center;justify-content:center;padding:0;color:#fff;transition:transform .1s,border-color .12s,background .12s,opacity .12s}
       .hb-slot:hover{border-color:#78909c;background:#24313b}
       .hb-slot.active{border-color:#69f0ae;background:#203634;box-shadow:0 0 10px rgba(105,240,174,0.32);transform:translateY(-2px)}
@@ -2606,10 +2606,12 @@ class Main extends Phaser.Scene {
   lvlEl!: HTMLDivElement;
   hotbarEl!: HTMLDivElement;
   hotbarSlots: HTMLButtonElement[] = [];
+  hotbarCntEls: HTMLSpanElement[] = [];
   hotbarTipEl!: HTMLDivElement;
   hotbarIdx = 0;
   hotbarTipTimer?: number;
   lastHotbarSnap = '';
+  lastHudUpdateAt = 0;
   dockEl!: HTMLDivElement;
   dockActBtn!: HTMLButtonElement;
   dockTreeBtn!: HTMLButtonElement;
@@ -2944,7 +2946,7 @@ class Main extends Phaser.Scene {
           audio.buy();
           haptics.impact('light');
           this.save();
-          this.updateHtmlHud();
+          this.updateHtmlHud(true);
           this.popHud('.hud-pill.money');
         } else if (!d.done()) {
           audio.error();
@@ -2964,10 +2966,13 @@ class Main extends Phaser.Scene {
       this.hotbarEl = document.createElement('div');
       this.hotbarEl.className = 'hotbar';
       document.body.appendChild(this.hotbarEl);
+      this.hotbarCntEls = [];
       this.hotbarSlots = INV_KEYS.map((k, idx) => {
         const b = this.hotbarEl.appendChild(document.createElement('button'));
         b.className = 'hb-slot';
         b.title = `${INV_NAMES[k]} (${idx + 1})`;
+        b.innerHTML = `<span class="hb-key">${idx + 1}</span>${invSlotIcon(k, 22)}<span class="hb-cnt"></span>`;
+        this.hotbarCntEls.push(b.lastElementChild as HTMLSpanElement);
         b.onclick = () => {
           if (this.settingsOpen || this.pauseOpen || this.menuOpen || this.invOpen) return;
           this.selectHotbar(idx, true);
@@ -3006,8 +3011,11 @@ class Main extends Phaser.Scene {
     }
   }
 
-  updateHtmlHud() {
+  updateHtmlHud(force = false) {
     if (!this.hudBar) return;
+    const now = performance.now();
+    if (!force && now - this.lastHudUpdateAt < 120) return;
+    this.lastHudUpdateAt = now;
     const w = this.scale.width;
     const narrow = w < 600;
     const compact = w < 420;
@@ -3100,7 +3108,7 @@ class Main extends Phaser.Scene {
     this.updateBenchZone();
     this.night?.setSize(this.scale.width, this.scale.height);
     this.nightVignette?.setDisplaySize(this.scale.width, this.scale.height);
-    if (inWorld) this.updateHtmlHud();
+    if (inWorld) this.updateHtmlHud(true);
     if (this.joyPointerId === null) this.resetJoyVisual();
     if (tg?.BackButton) {
       if (this.menuOpen) tg.BackButton.hide?.();
@@ -5330,7 +5338,7 @@ class Main extends Phaser.Scene {
   stepNext = 0;
   stepX = 0;
   stepY = 0;
-  glow!: Phaser.GameObjects.Container;
+  glow!: Phaser.GameObjects.Image;
   vfxPool: { img: Phaser.GameObjects.Image; vx: number; vy: number; life: number; maxLife: number; gravity: number }[] = [];
   vfxNext = 0;
   ringPool: Phaser.GameObjects.Image[] = [];
@@ -5412,11 +5420,31 @@ class Main extends Phaser.Scene {
       lights.push({ x: b.x + b.w / 2, y: b.y + b.h - 10, k: Math.min(1.8, Math.max(0.95, b.w / 115)), tint: 0xffc660, a: 0.45 });
     });
 
-    this.glow = this.add.container(0, 0, lights.map(l => {
-      const img = this.add.image(l.x, l.y, 'glow').setScale(l.k).setBlendMode(Phaser.BlendModes.ADD).setAlpha(l.a ?? 0.85);
-      if (l.tint) img.setTint(l.tint);
-      return img;
-    })).setDepth(71).setVisible(false);
+    // Запекаем все ~180 статичных ночных огней в одну лёгкую текстуру 1/4 масштаба (1 draw call вместо 180)
+    const gw = Math.ceil(this.W / 4), gh = Math.ceil(this.H / 4);
+    if (this.textures.exists('night-glow')) this.textures.remove('night-glow');
+    const ngTex = this.textures.createCanvas('night-glow', gw, gh)!;
+    const ngCtx = ngTex.getContext();
+    ngCtx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < lights.length; i++) {
+      const l = lights[i];
+      const lx = l.x / 4, ly = l.y / 4;
+      const r = 16 * l.k;
+      const a = l.a ?? 0.85;
+      const hex = l.tint ?? 0xffd27a;
+      const cr = (hex >> 16) & 255, cg = (hex >> 8) & 255, cb = hex & 255;
+      const gr = ngCtx.createRadialGradient(lx, ly, Math.max(0.8, r * 0.06), lx, ly, r);
+      gr.addColorStop(0, `rgba(${cr},${cg},${cb},${(0.85 * a).toFixed(3)})`);
+      gr.addColorStop(0.35, `rgba(${cr},${cg},${cb},${(0.46 * a).toFixed(3)})`);
+      gr.addColorStop(0.72, `rgba(${cr},${cg},${cb},${(0.14 * a).toFixed(3)})`);
+      gr.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+      ngCtx.fillStyle = gr;
+      ngCtx.fillRect(lx - r, ly - r, r * 2, r * 2);
+    }
+    ngTex.refresh();
+    this.glow = this.add.image(0, 0, 'night-glow')
+      .setOrigin(0, 0).setDisplaySize(this.W, this.H)
+      .setBlendMode(Phaser.BlendModes.ADD).setDepth(71).setVisible(false);
 
     // Динамический свет налобного фонарика героя ночью
     this.heroLight = this.add.image(0, 0, 'glow').setScale(1.45).setTint(0xffe6a3).setBlendMode(Phaser.BlendModes.ADD).setDepth(71.5).setVisible(false);
@@ -5897,7 +5925,8 @@ class Main extends Phaser.Scene {
       const cnt = counts[idx];
       b.className = `hb-slot${idx === this.hotbarIdx ? ' active' : ''}${cnt <= 0 ? ' empty' : ''}`;
       b.title = `${INV_NAMES[k]}: ${cnt} (${idx + 1})`;
-      b.innerHTML = `<span class="hb-key">${idx + 1}</span>${invSlotIcon(k, 22)}${cnt > 0 ? `<span class="hb-cnt">${fmtCnt(cnt)}</span>` : ''}`;
+      const cntEl = this.hotbarCntEls[idx];
+      if (cntEl) cntEl.textContent = cnt > 0 ? fmtCnt(cnt) : '';
     });
   }
 
@@ -6314,7 +6343,7 @@ class Main extends Phaser.Scene {
       state.money = Math.floor(val);
       this.save();
       this.syncLeaderboard(true);
-      this.updateHtmlHud();
+      this.updateHtmlHud(true);
       if (this.menuEl && this.menuOpen) {
         const meta = this.menuEl.querySelector('.menu-meta');
         if (meta) meta.innerHTML = `Ур. ${state.level} • $${Math.floor(state.money)}<br>Бригада: ${state.workers} чел.`;
@@ -7072,38 +7101,50 @@ class Main extends Phaser.Scene {
     this.updateFactoryConveyors(0);
   }
 
+  convLastStep = -1;
+  convLinesCache: { x: number; y: number; w: number; h: number; dir: 'right' | 'down' }[] = [];
+
   updateFactoryConveyors(dt: number) {
     if (!this.convG) return;
     const vis = this.place === 'city';
-    this.convG.setVisible(vis);
-    if (!vis) {
-      this.convItems.forEach(it => it.img.setVisible(false));
-      return;
+    if (this.convG.visible !== vis) {
+      this.convG.setVisible(vis);
+      if (!vis) {
+        for (let i = 0; i < this.convItems.length; i++) this.convItems[i].img.setVisible(false);
+      }
     }
+    if (!vis) return;
     const cam = this.cameras.main.worldView;
     const inView = cam.bottom >= FACTORY_RECT.y - 80 && cam.left <= FACTORY_RECT.x + FACTORY_RECT.w + 80;
     if (!inView && dt > 0) return;
 
+    if (!this.convLinesCache.length) this.convLinesCache = this.factoryConveyorDefs();
+    const lines = this.convLinesCache;
     this.convOffset = (this.convOffset + dt * 0.04) % 12;
-    const g = this.convG.clear();
-    const lines = this.factoryConveyorDefs();
-    lines.forEach(ln => {
-      if (ln.dir === 'right') {
-        g.fillStyle(0x232d3a, 1).fillRect(ln.x + 8, ln.y + 6, ln.w - 16, ln.h - 12);
-        g.fillStyle(0x3f4f63, 1);
-        for (let sx = ln.x + 8 + Math.floor(this.convOffset); sx < ln.x + ln.w - 10; sx += 12) {
-          g.fillRect(sx, ln.y + 8, 4, ln.h - 16);
-        }
-      } else {
-        g.fillStyle(0x232d3a, 1).fillRect(ln.x + 6, ln.y + 8, ln.w - 12, ln.h - 16);
-        g.fillStyle(0x3f4f63, 1);
-        for (let sy = ln.y + 8 + Math.floor(this.convOffset); sy < ln.y + ln.h - 10; sy += 12) {
-          g.fillRect(ln.x + 8, sy, ln.w - 16, 4);
+    const step = Math.floor(this.convOffset);
+    if (step !== this.convLastStep || dt === 0) {
+      this.convLastStep = step;
+      const g = this.convG.clear();
+      for (let i = 0; i < lines.length; i++) {
+        const ln = lines[i];
+        if (ln.dir === 'right') {
+          g.fillStyle(0x232d3a, 1).fillRect(ln.x + 8, ln.y + 6, ln.w - 16, ln.h - 12);
+          g.fillStyle(0x3f4f63, 1);
+          for (let sx = ln.x + 8 + step; sx < ln.x + ln.w - 10; sx += 12) {
+            g.fillRect(sx, ln.y + 8, 4, ln.h - 16);
+          }
+        } else {
+          g.fillStyle(0x232d3a, 1).fillRect(ln.x + 6, ln.y + 8, ln.w - 12, ln.h - 16);
+          g.fillStyle(0x3f4f63, 1);
+          for (let sy = ln.y + 8 + step; sy < ln.y + ln.h - 10; sy += 12) {
+            g.fillRect(ln.x + 8, sy, ln.w - 16, 4);
+          }
         }
       }
-    });
+    }
 
-    this.convItems.forEach(it => {
+    for (let i = 0; i < this.convItems.length; i++) {
+      const it = this.convItems[i];
       const ln = lines[it.line];
       it.t = (it.t + (dt / 1000) * it.speed) % 1;
       if (ln.dir === 'right') {
@@ -7115,7 +7156,7 @@ class Main extends Phaser.Scene {
         const y = ln.y + 16 + it.t * (ln.h - 32);
         it.img.setPosition(Math.round(x), Math.round(y)).setVisible(true);
       }
-    });
+    }
   }
 
   drawPixelTree(ctx: CanvasRenderingContext2D, rawX: number, rawY: number, scale = 1, snowy = false) {
@@ -7592,7 +7633,7 @@ class Main extends Phaser.Scene {
 
   hasLineOfSight(x1: number, y1: number, x2: number, y2: number) {
     const dist = Math.hypot(x2 - x1, y2 - y1);
-    const steps = Math.max(1, Math.ceil(dist / 12));
+    const steps = Math.max(1, Math.ceil(dist / 20));
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       if (this.blocked(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 4)) return false;
@@ -8395,7 +8436,7 @@ class Main extends Phaser.Scene {
         if (magnetR > 0 && p.heavy === undefined && p.visible && dSq < magnetRSq && dSq > 1 &&
           bagW + p.weight <= state.capacity && this.cachedSight(p, hx, hy)) {
           const d = Math.sqrt(dSq);
-          const step = Math.min(d, (260 + state.magnetSkill * 45 + (magnetR - d) * 3) * safeDt / 1000);
+          const step = Math.min(d, (220 + state.magnetSkill * 20 + (magnetR - d) * 2.5) * safeDt / 1000);
           const px = p.x + (dx / d) * step, py = p.y + (dy / d) * step;
           if (!this.blocked(px, py, 6)) {
             p.setPosition(px, py);
@@ -8491,7 +8532,7 @@ class Main extends Phaser.Scene {
     // обновление HTML HUD
     if ((this.place === 'city' || this.place === 'forest') && !this.menuOpen && !this.settingsOpen && !this.pauseOpen) {
       if (!this.caseSpinning) this.updateHtmlHud();
-      if (this.place === 'city') this.drawMinimapDynamic();
+      if (this.place === 'city' && this.frame % 2 === 0) this.drawMinimapDynamic();
       if (this.place === 'forest') this.updateForest(safeDt);
     }
     if (!this.caseSpinning) this.updateFullSignal();
