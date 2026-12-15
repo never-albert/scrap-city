@@ -165,9 +165,17 @@ export interface PresenceData {
   updatedAt: number;
 }
 
+let presenceInFlight = false;
+let presenceQueued: PresenceData | null = null;
+
 export function fbPushPresence(data: PresenceData): void {
   const safeId = data.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
   if (!safeId) return;
+  if (presenceInFlight) {
+    presenceQueued = data;
+    return;
+  }
+  presenceInFlight = true;
   void setDoc(doc(fbDb, 'presence', safeId), {
     id: safeId,
     name: String(data.name || 'Игрок').slice(0, 24),
@@ -177,7 +185,14 @@ export function fbPushPresence(data: PresenceData): void {
     dir: data.dir,
     level: Math.max(1, Math.floor(data.level || 1)),
     updatedAt: Date.now(),
-  }).catch(() => { /* offline or rules not ready */ });
+  }).catch(() => { /* offline or rules not ready */ }).finally(() => {
+    presenceInFlight = false;
+    if (presenceQueued) {
+      const next = presenceQueued;
+      presenceQueued = null;
+      fbPushPresence(next);
+    }
+  });
 }
 
 export function fbRemovePresence(id: string): void {

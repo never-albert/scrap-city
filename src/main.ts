@@ -6045,7 +6045,7 @@ class Main extends Phaser.Scene {
         seen.add(p.id);
         const existing = this.remotePlayers.get(p.id);
         if (existing) {
-          if (existing.place !== p.place || Math.hypot(p.x - existing.sprite.x, p.y - existing.sprite.y) > 520) {
+          if (existing.place !== p.place || Math.hypot(p.x - existing.sprite.x, p.y - existing.sprite.y) > 700) {
             existing.sprite.setPosition(p.x, p.y);
           }
           existing.tx = p.x;
@@ -6095,10 +6095,10 @@ class Main extends Phaser.Scene {
       }
       return;
     }
-    const moved = Math.hypot(this.hero.x - this.presenceLastX, this.hero.y - this.presenceLastY) > 10;
+    const moved = Math.hypot(this.hero.x - this.presenceLastX, this.hero.y - this.presenceLastY) > 2;
     const changedPlace = this.presenceLastPlace !== place;
     const elapsed = now - this.presenceLastSentAt;
-    if (changedPlace || (moved && elapsed >= 1500) || elapsed >= 11000) {
+    if (changedPlace || (moved && elapsed >= 80) || elapsed >= 10000) {
       this.presenceLastSentAt = now;
       this.presenceLastX = this.hero.x;
       this.presenceLastY = this.hero.y;
@@ -6118,7 +6118,7 @@ class Main extends Phaser.Scene {
 
   updateRemotePlayers(dt: number) {
     const now = Date.now();
-    const lerp = 1 - Math.exp(-8 * dt / 1000);
+    const lerp = 1 - Math.exp(-14 * dt / 1000);
     const { x: mx, y: my, sx, sy } = this.miniBounds;
     const showMini = (this.place === 'city' || this.place === 'forest') && !this.menuOpen && !this.settingsOpen && !this.pauseOpen;
     let activeOthers = 0;
