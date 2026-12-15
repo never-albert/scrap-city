@@ -43,10 +43,34 @@ if (tg) {
 
 type MetalKey = 'iron' | 'alu' | 'copper' | 'rare';
 type Stock = Record<MetalKey, number>;
-type Place = 'city' | 'lift' | 'hall' | 'flat';
+type Place = 'city' | 'lift' | 'hall' | 'flat' | 'forest';
 const emptyStock = (): Stock => ({ iron: 0, alu: 0, copper: 0, rare: 0 });
 const BOX_CAP = 50;
 const MAX_HEAVY = 3;
+
+// Второе производство: Лес и производство луков (высокоуровневая экономика)
+const BOW_UNLOCK_PRICE = 5_000_000;
+const BUS_CITY_POS = { x: 84, y: 850 };
+const FOREST = { x: 20000, y: 0, w: 1400, h: 1000 };
+const BUS_FOREST_POS = { x: FOREST.x + 120, y: FOREST.y + 500 };
+const FOREST_SHOP_POS = { x: FOREST.x + 410, y: FOREST.y + 220 };
+const BOW_CRAFT_MS = 60_000;
+const WOOD_PER_BOW = 3;
+const BOW_SELL_PRICE = 1_500_000;
+const TREE_MAX_HP = 6;
+const TREE_RESPAWN_MS = 28_000;
+const BOW_BENCH_PRICES = [0, 8_000_000, 22_000_000, 60_000_000, 150_000_000, 400_000_000];
+interface AxeDef { name: string; price: number; dmg: number; wood: number; color: string }
+const AXES: AxeDef[] = [
+  { name: 'Деревянный топор', price: 0, dmg: 1, wood: 1, color: '#bcaaa4' },
+  { name: 'Каменный топор', price: 3_000_000, dmg: 2, wood: 2, color: '#90a4ae' },
+  { name: 'Железный топор', price: 10_000_000, dmg: 3, wood: 3, color: '#cfd8dc' },
+  { name: 'Стальной топор', price: 30_000_000, dmg: 5, wood: 5, color: '#81d4fa' },
+  { name: 'Титановый топор', price: 90_000_000, dmg: 8, wood: 8, color: '#ce93d8' },
+  { name: 'Карбоновый топор', price: 250_000_000, dmg: 12, wood: 14, color: '#69f0ae' },
+];
+interface BowBench { remainingMs: number; ready: boolean }
+const fmtUsd = (n: number) => `$${Math.floor(n).toLocaleString('ru-RU')}`;
 
 // размеры и сетка города: город (y: 0..1900), гаражи (восток), большой парк (юг, y: 1940..3100)
 const CITY_W = 3400, CITY_AREA_H = 1900, CITY_H = 3100, ROAD = 80;
@@ -979,6 +1003,11 @@ interface State {
   tutorialDone: boolean;
   playerId: string;
   playerName: string;
+  bowUnlocked: boolean;
+  wood: number;
+  bows: number;
+  axeLevel: number;
+  bowBenches: BowBench[];
 }
 
 function defaultState(): State {
@@ -998,6 +1027,11 @@ function defaultState(): State {
     tutorialDone: false,
     playerId: '',
     playerName: '',
+    bowUnlocked: false,
+    wood: 0,
+    bows: 0,
+    axeLevel: 0,
+    bowBenches: [{ remainingMs: 0, ready: false }],
   };
 }
 
@@ -1140,6 +1174,21 @@ function loadAndSanitizeState(overrideRaw?: unknown): { state: State; repaired: 
     base.tutorialDone = bool('tutorialDone', true);
     base.playerId = typeof o.playerId === 'string' ? o.playerId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) : '';
     base.playerName = typeof o.playerName === 'string' ? o.playerName.replace(/[\r\n\t<>]/g, '').trim().slice(0, 24) : '';
+    base.bowUnlocked = bool('bowUnlocked', false);
+    base.wood = num('wood', 0, 1e9, 0, true);
+    base.bows = num('bows', 0, 1e9, 0, true);
+    base.axeLevel = num('axeLevel', 0, AXES.length - 1, 0, true);
+    if (Array.isArray(o.bowBenches) && o.bowBenches.length > 0) {
+      base.bowBenches = o.bowBenches.slice(0, BOW_BENCH_PRICES.length).map(raw => {
+        if (!raw || typeof raw !== 'object') return { remainingMs: 0, ready: false };
+        const r = raw as Record<string, unknown>;
+        const rem = typeof r.remainingMs === 'number' && Number.isFinite(r.remainingMs) ? Math.max(0, Math.min(BOW_CRAFT_MS, r.remainingMs)) : 0;
+        const ready = Boolean(r.ready);
+        return { remainingMs: ready ? 0 : rem, ready };
+      });
+    } else {
+      base.bowBenches = [{ remainingMs: 0, ready: false }];
+    }
     base.level = num('level', 1, 10000, 1, true);
     base.xp = num('xp', 0, 1e9, 0);
     while (base.xp >= 20 + (base.level - 1) * 10 && base.level < 10000) {
@@ -1854,6 +1903,18 @@ const audio = {
     this.lastMagnetAt = now;
     this.tone(280, 0, 0.09, 'sine', 0.05, 520);
   },
+  chop(felled = false) {
+    this.tone(185 + Math.random() * 35, 0, 0.075, 'triangle', 0.16, 80);
+    this.noise(0.06, 950, 0.11, 'bandpass');
+    if (felled) {
+      this.tone(130, 0.05, 0.22, 'sawtooth', 0.12, 55);
+      this.noise(0.18, 650, 0.13, 'lowpass', 0.06);
+    }
+  },
+  busHorn() {
+    this.tone(310, 0, 0.18, 'sawtooth', 0.08);
+    this.tone(392, 0.02, 0.22, 'triangle', 0.09);
+  },
 };
 
 interface Pile extends Phaser.GameObjects.Image {
@@ -2125,6 +2186,110 @@ function renderBuildingSprites(scene: Phaser.Scene) {
     px(23, 8, 1, 1, '#4cd964');
     // Ступенька
     px(2, 12, 22, 1, '#8ea0b5');
+  });
+
+  // 6. АВТОБУС В ЛЕС (64x30 арт-пикселей = 128x60 в мире)
+  makePixelBuilding(scene, 'bus', 64, 30, px => {
+    // Тень под автобусом
+    px(3, 27, 58, 3, 'rgba(12,18,28,0.36)');
+    // Кузов
+    px(2, 2, 60, 24, O);
+    px(3, 3, 58, 22, '#e8a82e');
+    px(3, 3, 58, 4, '#ffd15c'); // крыша
+    px(3, 14, 58, 4, '#29689e'); // синяя полоса
+    px(3, 18, 58, 7, '#c7831a'); // нижняя юбка
+    // Вентиляция на крыше
+    px(16, 4, 8, 2, '#9eb0c4'); px(38, 4, 8, 2, '#9eb0c4');
+    // Окна пассажирские
+    for (let x = 6; x <= 44; x += 9) {
+      px(x, 7, 7, 6, O);
+      px(x + 1, 8, 5, 4, '#294866');
+      px(x + 1, 8, 2, 2, '#7ab8e8');
+    }
+    // Лобовое стекло и табличка «ЛЕС»
+    px(52, 6, 9, 8, O);
+    px(53, 7, 7, 6, '#294866');
+    px(54, 7, 3, 2, '#8cd0ff');
+    px(53, 11, 6, 2, '#69f0ae');
+    // Дверь
+    px(44, 14, 6, 10, O); px(45, 15, 4, 8, '#394b5e');
+    // Фары и стоп-сигналы
+    px(60, 19, 2, 4, '#fff59d');
+    px(2, 19, 2, 4, '#e53935');
+    // Колёса
+    [12, 46].forEach(wx => {
+      px(wx, 22, 10, 7, O);
+      px(wx + 1, 23, 8, 5, '#26303d');
+      px(wx + 3, 24, 4, 3, '#9eb0c4');
+    });
+  });
+
+  // 7. ЛЕСНАЯ ЛАВКА / МАСТЕРСКАЯ ЛУКОВ (56x34 арт-пикселей = 112x68 в мире)
+  makePixelBuilding(scene, 'forestShop', 56, 34, px => {
+    px(0, 0, 56, 34, O);
+    // Скатная зелёная крыша с брёвнами
+    px(1, 1, 54, 12, '#2d5c43');
+    px(2, 2, 52, 5, '#43825e');
+    for (let y = 4; y <= 11; y += 3) px(2, y, 52, 1, '#1e4230');
+    px(1, 13, 54, 1, O);
+    // Бревенчатые стены
+    px(2, 14, 52, 19, '#7d5033');
+    for (let y = 16; y <= 31; y += 3) {
+      px(2, y, 52, 1, '#54331d');
+      px(2, y - 1, 52, 1, '#9e6844');
+    }
+    // Вывеска
+    px(14, 14, 28, 6, O); px(15, 15, 26, 4, '#24303e');
+    // Тёплое окно витрины с луком
+    px(6, 21, 18, 9, O);
+    px(7, 22, 16, 7, '#f2a738');
+    px(7, 22, 16, 4, '#ffdf73');
+    // Силуэт лука в витрине
+    px(12, 23, 2, 5, '#5c331c'); px(14, 24, 1, 3, '#fff5c4');
+    // Входная дверь
+    px(32, 21, 14, 12, O);
+    px(33, 22, 12, 11, '#4a2e1d');
+    px(35, 23, 8, 4, '#ffdf73');
+    px(42, 28, 2, 2, '#fdd835');
+  });
+
+  // 8. СТАНОК ДЛЯ ПРОИЗВОДСТВА ЛУКОВ (28x20 арт-пикселей = 56x40 в мире)
+  makePixelBuilding(scene, 'bowBench', 28, 20, px => {
+    px(1, 17, 26, 3, 'rgba(12,18,28,0.34)');
+    px(0, 2, 28, 16, O);
+    // Ножки
+    px(2, 12, 4, 6, '#4a2e1d'); px(22, 12, 4, 6, '#4a2e1d');
+    // Столешница
+    px(1, 3, 26, 9, '#9e6a42');
+    px(2, 4, 24, 3, '#bf8658');
+    px(1, 11, 26, 2, '#694328');
+    // Тиски и заготовка лука на столе
+    px(4, 5, 4, 4, '#607388'); px(5, 6, 2, 2, '#b0c2d6');
+    px(10, 6, 12, 2, '#5c331c'); px(11, 5, 10, 1, '#e8c27a');
+    px(12, 8, 8, 1, '#dce6f2'); // тетива
+  });
+
+  // 9. ИНТЕРАКТИВНОЕ ДЕРЕВО ЛЕСА (30x36 арт-пикселей = 60x72 в мире) И ПЕНЁК (20x14 = 40x28)
+  makePixelBuilding(scene, 'forestTree', 30, 36, px => {
+    px(5, 31, 20, 4, 'rgba(12,18,28,0.34)');
+    // Ствол
+    px(11, 24, 8, 10, O);
+    px(12, 25, 6, 8, '#6e472d');
+    px(13, 25, 2, 8, '#946545');
+    // Крона в 3 яруса
+    px(2, 16, 26, 10, O); px(3, 17, 24, 8, '#1d4736'); px(4, 17, 22, 6, '#2d6b4d'); px(6, 17, 15, 3, '#459469');
+    px(4, 9, 22, 9, O); px(5, 10, 20, 7, '#22523d'); px(6, 10, 18, 5, '#357a57'); px(8, 10, 12, 3, '#52a878');
+    px(7, 3, 16, 8, O); px(8, 4, 14, 6, '#2a6349'); px(9, 4, 12, 4, '#419168'); px(11, 4, 7, 2, '#6bc290');
+    px(11, 1, 8, 3, O); px(12, 2, 6, 2, '#6bc290');
+  });
+
+  makePixelBuilding(scene, 'forestStump', 20, 14, px => {
+    px(3, 10, 14, 3, 'rgba(12,18,28,0.3)');
+    px(4, 3, 12, 9, O);
+    px(5, 5, 10, 6, '#6e472d');
+    px(6, 6, 3, 5, '#8f6041');
+    px(5, 3, 10, 4, '#d9b382');
+    px(7, 4, 6, 2, '#b88c58');
   });
 }
 
@@ -2499,6 +2664,10 @@ class Main extends Phaser.Scene {
     this.heroLight = undefined;
     this.heroBeam = undefined;
     this.heroAimAngle = 0;
+    this.forestSolids = [];
+    this.forestTrees = [];
+    this.bowBenchObjs = [];
+    this.cityBusLabel = undefined;
     this.miniImg = undefined;
     this.place = 'city';
     this.skipStartMenu = Boolean(data?.fromTutorial);
@@ -2615,6 +2784,7 @@ class Main extends Phaser.Scene {
       if (this.hammerEl) this.hammerEl.style.display = 'none';
     });
     this.buildExtras();
+    this.buildForest();
     this.layoutUI();
     this.time.addEvent({ delay: 600, loop: true, callback: () => {
       if (this.place !== 'city') return;
@@ -2704,6 +2874,19 @@ class Main extends Phaser.Scene {
       { title: 'Детектор сотруднику', sub: () => `Выдано: ${state.workerDetectors}/${state.workers}`, price: () => `$${costs.workerDet()}`, done: () => false,
         can: () => state.workerDetectors < state.workers && state.money >= costs.workerDet(),
         buy: () => { state.money -= costs.workerDet(); state.workerDetectors++; ensureCrew(); } },
+      { title: 'Производство луков (Лес)', sub: () => state.bowUnlocked ? 'Автобус открыт на западе города' : 'Откроет автобус в Лес и 1 станок',
+        price: () => state.bowUnlocked ? 'Открыто' : fmtUsd(BOW_UNLOCK_PRICE), done: () => state.bowUnlocked,
+        can: () => !state.bowUnlocked && state.money >= BOW_UNLOCK_PRICE,
+        buy: () => {
+          state.money -= BOW_UNLOCK_PRICE;
+          state.bowUnlocked = true;
+          if (!state.bowBenches.length) state.bowBenches.push({ remainingMs: 0, ready: false });
+          this.updateCityBusLabel();
+          this.refreshBowBenches();
+          audio.levelUp();
+          haptics.notify('success');
+          this.showToast('Производство луков открыто!\nСадитесь на автобус на западном краю карты.');
+        } },
     ];
 
     this.shopListEl.replaceChildren();
@@ -2769,18 +2952,36 @@ class Main extends Phaser.Scene {
     const narrow = w < 600;
     const compact = w < 420;
     const miniW = compact ? 104 : narrow ? 136 : 180;
-    this.hudBar.style.maxWidth = `${Math.max(170, w - miniW - 28)}px`;
+    this.hudBar.style.maxWidth = this.place === 'forest' ? `${Math.max(220, w - 24)}px` : `${Math.max(170, w - miniW - 28)}px`;
+    if (this.shopToggleEl?.parentElement) this.shopToggleEl.parentElement.style.display = this.place === 'city' ? 'flex' : 'none';
+
+    if (this.place === 'forest') {
+      const axe = AXES[state.axeLevel];
+      const readyCnt = state.bowBenches.filter(b => b.ready).length;
+      const busyCnt = state.bowBenches.filter(b => !b.ready && b.remainingMs > 0).length;
+      const snap = `F|${Math.floor(state.money)}|${state.wood}|${state.bows}|${state.axeLevel}|${readyCnt}|${busyCnt}`;
+      if (snap !== this.lastHudSnap) {
+        this.lastHudSnap = snap;
+        this.hudBar.innerHTML =
+          `<span class="hud-pill money">${fmtUsd(state.money)}</span>` +
+          `<span class="hud-pill hud-wood" style="color:#d7a97b;border-color:#6d4c41">🪵 ${state.wood}</span>` +
+          `<span class="hud-pill hud-bows" style="color:#ffd54f;border-color:#9e7818">🏹 ${state.bows}</span>` +
+          `<span class="hud-pill" style="color:${axe.color}">🪓 ${axe.name}</span>` +
+          (readyCnt > 0 ? `<span class="hud-pill" style="background:#1b5e20;border-color:#66bb6a;color:#fff">Готово луков: ${readyCnt}</span>` : busyCnt > 0 ? `<span class="hud-pill rate">В работе: ${busyCnt}</span>` : '');
+      }
+      return;
+    }
 
     const bw = this.bagWeight();
     const pct = Math.min(100, Math.round((bw / Math.max(1, state.capacity)) * 100));
     const barCol = pct >= 100 ? '#ff5252' : pct >= 75 ? '#ffca28' : '#69f0ae';
     const ev = this.activeEvent ? `${CITY_EVENTS[this.activeEvent].hud} ${Math.ceil(this.eventMs / 1000)}с` : '';
     const en = state.energyMs > 0 ? `⚡ ${Math.ceil(state.energyMs / 1000)}с` : '';
-    const snap = `${Math.floor(state.money)}|${workerRate().toFixed(1)}|${bw}/${state.capacity}|${KEYS.map(k => this.bag[k]).join(',')}|${ev}|${en}`;
+    const snap = `C|${Math.floor(state.money)}|${workerRate().toFixed(1)}|${bw}/${state.capacity}|${KEYS.map(k => this.bag[k]).join(',')}|${ev}|${en}`;
     if (snap !== this.lastHudSnap) {
       this.lastHudSnap = snap;
       this.hudBar.innerHTML =
-        `<span class="hud-pill money">$${Math.floor(state.money)}</span>` +
+        `<span class="hud-pill money">${fmtUsd(state.money)}</span>` +
         `<span class="hud-pill rate">+$${workerRate().toFixed(1)}/с</span>` +
         `<span class="hud-bag">${bw}/${state.capacity} кг<span class="hud-bag-bar"><i style="width:${pct}%;background:${barCol}"></i></span></span>` +
         (en ? `<span class="hud-pill en">${en}</span>` : '') +
@@ -2788,7 +2989,7 @@ class Main extends Phaser.Scene {
         `<div class="hud-metals">${KEYS.map(k => `<span class="hud-m"><i style="background:${cssHex(METALS[k].color)}"></i>${this.bag[k]}</span>`).join('')}</div>`;
     }
 
-    const shopSnap = `${this.shopOpen}|${Math.floor(state.money)}|${state.detector}|${state.magnet}|${state.capacity}|${state.workers}|${state.workerDetectors}`;
+    const shopSnap = `${this.shopOpen}|${Math.floor(state.money)}|${state.detector}|${state.magnet}|${state.capacity}|${state.workers}|${state.workerDetectors}|${state.bowUnlocked}`;
     if (shopSnap !== this.lastShopSnap) {
       this.lastShopSnap = shopSnap;
       this.shopListEl.style.display = this.shopOpen ? 'flex' : 'none';
@@ -2827,16 +3028,16 @@ class Main extends Phaser.Scene {
     this.touchUI = undefined;
     this.updateNight();
     if (this.place === 'flat') this.frameFlat();
-    const inCity = this.place === 'city' && !this.menuOpen && !this.settingsOpen && !this.pauseOpen;
+    const inWorld = (this.place === 'city' || this.place === 'forest') && !this.menuOpen && !this.settingsOpen && !this.pauseOpen;
     const inPlay = !this.menuOpen && !this.settingsOpen && !this.pauseOpen && this.place !== 'lift' && this.place !== 'hall';
-    if (this.hudRoot) this.hudRoot.style.display = inCity ? 'flex' : 'none';
+    if (this.hudRoot) this.hudRoot.style.display = inWorld ? 'flex' : 'none';
     if (this.dockEl) this.dockEl.style.display = inPlay ? 'flex' : 'none';
     if (this.lvlEl) this.lvlEl.style.display = inPlay ? 'flex' : 'none';
     this.updateHammerBtn();
     this.updateBenchZone();
     this.night?.setSize(this.scale.width, this.scale.height);
     this.nightVignette?.setDisplaySize(this.scale.width, this.scale.height);
-    if (inCity) this.updateHtmlHud();
+    if (inWorld) this.updateHtmlHud();
     if (this.joyPointerId === null) this.resetJoyVisual();
     if (tg?.BackButton) {
       if (this.menuOpen) tg.BackButton.hide?.();
@@ -2897,6 +3098,7 @@ class Main extends Phaser.Scene {
     g.fillStyle(0x00e676).fillRect(x + (DEPOT.x - 80) * sx, y + (DEPOT.y - 50) * sy, Math.max(6, 160 * sx), Math.max(5, 100 * sy));
     g.fillStyle(0xe57373).fillCircle(x + HOUSE_DOOR.x * sx, y + HOUSE_DOOR.y * sy, 3.5);
     g.fillStyle(0xff9800).fillCircle(x + KIOSK.x * sx, y + KIOSK.y * sy, 3);
+    g.fillStyle(0xfdd835).fillRect(x + (BUS_CITY_POS.x - 50) * sx, y + (BUS_CITY_POS.y - 25) * sy, Math.max(6, 100 * sx), Math.max(4, 50 * sy));
     g.lineStyle(2, 0x90a4ae).strokeRect(x, y, mw, mh);
     this.miniImg?.destroy();
     if (this.textures.exists('minibg')) this.textures.remove('minibg');
@@ -3384,6 +3586,17 @@ class Main extends Phaser.Scene {
         this.closeInventory();
         return;
       }
+      if (this.nearCityBus()) {
+        if (state.bowUnlocked) this.enterForest();
+        else this.openModal('busUnlock');
+        return;
+      }
+      if (this.nearForestBus()) { this.leaveForest(); return; }
+      if (this.nearForestShop()) { this.openModal('forestShop'); return; }
+      const bowIdx = this.nearBowBench();
+      if (bowIdx >= 0) { this.interactBowBench(bowIdx); return; }
+      const treeIdx = this.nearForestTree();
+      if (treeIdx >= 0) { this.chopTree(treeIdx); return; }
       if (this.nearKiosk()) { this.openModal('kiosk'); return; }
       if (this.nearParkKiosk()) { this.openModal('parkKiosk'); return; }
       const binIdx = this.nearBin();
@@ -3474,6 +3687,8 @@ class Main extends Phaser.Scene {
     else if (kind === 'bench') this.renderBench();
     else if (kind === 'ach') this.renderAchievements();
     else if (kind === 'leaderboard') this.renderLeaderboard();
+    else if (kind === 'busUnlock') this.renderBusUnlock();
+    else if (kind === 'forestShop') this.renderForestShop();
     else if (kind === 'daily') this.renderDaily();
     else if (kind === 'donate') this.renderDonate();
     else if (kind === 'saveIO') { if (isTgMiniApp) return; this.input.keyboard?.disableGlobalCapture(); this.renderSaveIO(); }
@@ -4604,6 +4819,429 @@ class Main extends Phaser.Scene {
     this.renderMonitor();
   }
 
+  // ---------- Второе производство: Лес и производство луков ----------
+  forestSolids: Phaser.Geom.Rectangle[] = [];
+  forestTrees: { x: number; y: number; hp: number; respawnMs: number; img: Phaser.GameObjects.Image }[] = [];
+  bowBenchObjs: { img: Phaser.GameObjects.Image; lbl: Phaser.GameObjects.Text }[] = [];
+  cityBusLabel?: Phaser.GameObjects.Text;
+  forestSparkAcc = 0;
+
+  buildForest() {
+    // Автобус на западном краю города (BUS_CITY_POS)
+    this.add.image(BUS_CITY_POS.x, BUS_CITY_POS.y, 'bus').setDepth(3.5)
+      .setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+        if (this.settingsOpen || this.pauseOpen || this.invOpen) return;
+        if (!this.nearCityBus()) { this.showToast('Подойдите ближе к автобусу'); return; }
+        if (state.bowUnlocked) this.enterForest();
+        else this.openModal('busUnlock');
+      });
+    this.cityBusLabel = this.add.text(BUS_CITY_POS.x, BUS_CITY_POS.y - 38, '', {
+      fontSize: '12px', fontStyle: 'bold', color: '#fdd835', stroke: '#121820', strokeThickness: 3, align: 'center',
+    }).setOrigin(0.5).setDepth(4);
+    this.updateCityBusLabel();
+
+    // Карта локации Леса (1400x1000, пиксель-арт NEAREST)
+    const fKey = 'forest-map';
+    if (!this.textures.exists(fKey)) {
+      const tex = this.textures.createCanvas(fKey, FOREST.w, FOREST.h)!;
+      const ctx = tex.getContext();
+      ctx.imageSmoothingEnabled = false;
+      const rng = new Phaser.Math.RandomDataGenerator(['forest-1']);
+      // Базовая лесная трава
+      ctx.fillStyle = '#2d5432';
+      ctx.fillRect(0, 0, FOREST.w, FOREST.h);
+      // Текстура лесной поляны и пучки травы
+      for (let i = 0; i < 650; i++) {
+        const gx = Math.round((10 + rng.frac() * (FOREST.w - 20)) / 2) * 2;
+        const gy = Math.round((10 + rng.frac() * (FOREST.h - 20)) / 2) * 2;
+        ctx.fillStyle = i % 3 === 0 ? '#3b6e3f' : i % 3 === 1 ? '#244528' : '#4a824a';
+        ctx.fillRect(gx, gy, 4, 2);
+        ctx.fillRect(gx + 2, gy - 2, 2, 2);
+      }
+      // Грунтовая дорога от автобуса к лавке и площадке станков
+      ctx.fillStyle = '#73583c';
+      ctx.fillRect(40, 466, 360, 68);
+      ctx.fillRect(360, 210, 100, 324);
+      // Деревянный настил площадки мастерской луков
+      ctx.fillStyle = '#4e3927';
+      ctx.fillRect(230, 326, 344, 220);
+      ctx.fillStyle = '#6b4f36';
+      ctx.fillRect(234, 330, 336, 212);
+      ctx.fillStyle = 'rgba(24,32,44,0.22)';
+      for (let sy = 342; sy < 540; sy += 14) ctx.fillRect(234, sy, 336, 2);
+      // Пышные декоративные ели по периметру
+      for (let x = 36; x < FOREST.w - 20; x += 64) {
+        this.drawPixelTree(ctx, x, 34, 1.15, false);
+        this.drawPixelTree(ctx, x, FOREST.h - 28, 1.15, false);
+      }
+      for (let y = 96; y < FOREST.h - 70; y += 64) {
+        if (Math.abs(y - 500) > 75) this.drawPixelTree(ctx, 32, y, 1.15, false);
+        this.drawPixelTree(ctx, FOREST.w - 32, y, 1.15, false);
+      }
+      tex.refresh();
+      this.textures.get(fKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    this.add.image(FOREST.x, FOREST.y, fKey).setOrigin(0, 0).setDepth(0);
+
+    // Автобус в лесу (возврат в город)
+    this.add.image(BUS_FOREST_POS.x, BUS_FOREST_POS.y, 'bus').setDepth(3.5)
+      .setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+        if (this.place !== 'forest' || this.settingsOpen || this.pauseOpen || this.invOpen) return;
+        if (!this.nearForestBus()) { this.showToast('Подойдите ближе к автобусу'); return; }
+        this.leaveForest();
+      });
+    this.add.text(BUS_FOREST_POS.x, BUS_FOREST_POS.y - 38, '🚌 В ГОРОД', {
+      fontSize: '12px', fontStyle: 'bold', color: '#fdd835', stroke: '#121820', strokeThickness: 3,
+    }).setOrigin(0.5).setDepth(4);
+    this.forestSolids.push(new Phaser.Geom.Rectangle(BUS_FOREST_POS.x - 56, BUS_FOREST_POS.y - 22, 112, 44));
+
+    // Лесная лавка (продажа луков, топоры, станки)
+    this.add.image(FOREST_SHOP_POS.x, FOREST_SHOP_POS.y, 'forestShop').setDepth(3.5)
+      .setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+        if (this.place !== 'forest' || this.settingsOpen || this.pauseOpen || this.invOpen) return;
+        if (!this.nearForestShop()) { this.showToast('Подойдите ближе к Лесной лавке'); return; }
+        this.openModal('forestShop');
+      });
+    this.add.text(FOREST_SHOP_POS.x, FOREST_SHOP_POS.y - 44, 'ЛАВКА ЛУКОВ\n🪓 Топоры · 🏹 Сбыт', {
+      fontSize: '11px', fontStyle: 'bold', color: '#e8f5e9', stroke: '#121820', strokeThickness: 3, align: 'center',
+    }).setOrigin(0.5).setDepth(4);
+    this.forestSolids.push(new Phaser.Geom.Rectangle(FOREST_SHOP_POS.x - 54, FOREST_SHOP_POS.y - 28, 108, 56));
+
+    // Площадка до 6 станков для производства луков
+    this.bowBenchObjs = [];
+    for (let i = 0; i < BOW_BENCH_PRICES.length; i++) {
+      const col = i % 3, row = Math.floor(i / 3);
+      const bx = FOREST.x + 292 + col * 110;
+      const by = FOREST.y + 392 + row * 94;
+      const img = this.add.image(bx, by, 'bowBench').setDepth(3.5).setInteractive({ useHandCursor: true });
+      img.on('pointerdown', () => {
+        if (this.place !== 'forest' || this.settingsOpen || this.pauseOpen || this.invOpen) return;
+        if (i >= state.bowBenches.length) return;
+        if (Phaser.Math.Distance.Between(this.hero.x, this.hero.y, bx, by) > 90) {
+          this.showToast('Подойдите ближе к станку луков');
+          return;
+        }
+        this.interactBowBench(i);
+      });
+      const lbl = this.add.text(bx, by - 26, '', {
+        fontSize: '11px', fontStyle: 'bold', color: '#fff', stroke: '#121820', strokeThickness: 3,
+      }).setOrigin(0.5).setDepth(4);
+      this.bowBenchObjs.push({ img, lbl });
+    }
+    this.refreshBowBenches();
+
+    // 24 интерактивных дерева для рубки
+    this.forestTrees = [];
+    const treeCoords: [number, number][] = [
+      [660, 145], [780, 160], [920, 145], [1060, 165], [1200, 150], [1290, 240],
+      [680, 290], [825, 295], [965, 285], [1110, 305], [1240, 355],
+      [655, 440], [800, 455], [945, 440], [1090, 465], [1250, 500],
+      [680, 610], [830, 625], [980, 600], [1140, 635], [1270, 670],
+      [340, 710], [510, 735], [740, 810], [940, 825], [1150, 815],
+    ];
+    treeCoords.forEach(([rx, ry], idx) => {
+      const tx = FOREST.x + rx, ty = FOREST.y + ry;
+      const img = this.add.image(tx, ty, 'forestTree').setDepth(4.5).setInteractive({ useHandCursor: true });
+      img.on('pointerdown', () => {
+        if (this.place !== 'forest' || this.settingsOpen || this.pauseOpen || this.invOpen) return;
+        if (Phaser.Math.Distance.Between(this.hero.x, this.hero.y, tx, ty) > 96) {
+          this.showToast('Подойдите ближе к дереву');
+          return;
+        }
+        this.chopTree(idx);
+      });
+      this.forestTrees.push({ x: tx, y: ty, hp: TREE_MAX_HP, respawnMs: 0, img });
+      this.forestSolids.push(new Phaser.Geom.Rectangle(tx - 14, ty + 4, 28, 22));
+    });
+  }
+
+  updateCityBusLabel() {
+    if (!this.cityBusLabel) return;
+    this.cityBusLabel.setText(state.bowUnlocked ? '🚌 АВТОБУС В ЛЕС' : `🚌 ЛЕС\n${fmtUsd(BOW_UNLOCK_PRICE)}`);
+  }
+
+  refreshBowBenches() {
+    this.bowBenchObjs.forEach((o, i) => {
+      const owned = i < state.bowBenches.length;
+      o.img.setVisible(owned);
+      o.lbl.setVisible(owned);
+      if (!owned) return;
+      const b = state.bowBenches[i];
+      if (b.ready) o.lbl.setText('🏹 ГОТОВО!').setColor('#69f0ae');
+      else if (b.remainingMs > 0) {
+        const s = Math.ceil(b.remainingMs / 1000);
+        o.lbl.setText(`⏳ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`).setColor('#ffe082');
+      } else {
+        o.lbl.setText('Свободен').setColor('#cfd8dc');
+      }
+    });
+  }
+
+  enterForest() {
+    if (!state.bowUnlocked) { this.openModal('busUnlock'); return; }
+    this.closeInventory();
+    this.closeBuildMenu();
+    this.place = 'forest';
+    this.clearVfx();
+    audio.busHorn();
+    haptics.impact('medium');
+    this.cameras.main.setBounds(FOREST.x, FOREST.y, FOREST.w, FOREST.h).startFollow(this.hero, true, 0.1, 0.1);
+    this.hero.setPosition(BUS_FOREST_POS.x + 86, BUS_FOREST_POS.y + 10).setScale(1);
+    this.applySnow();
+    this.refreshBowBenches();
+    this.layoutUI();
+    this.showToast('Вы приехали в Лес!\nРубите деревья и делайте луки на станках.');
+  }
+
+  leaveForest() {
+    this.closeInventory();
+    this.place = 'city';
+    this.clearVfx();
+    audio.busHorn();
+    haptics.impact('medium');
+    this.cameras.main.setBounds(0, 0, this.W, this.H).startFollow(this.hero, true, 0.1, 0.1);
+    this.hero.setPosition(BUS_CITY_POS.x + 86, BUS_CITY_POS.y).setScale(1);
+    this.applySnow();
+    this.layoutUI();
+  }
+
+  nearCityBus() {
+    return this.place === 'city' && Phaser.Math.Distance.Between(this.hero.x, this.hero.y, BUS_CITY_POS.x, BUS_CITY_POS.y) < 105;
+  }
+  nearForestBus() {
+    return this.place === 'forest' && Phaser.Math.Distance.Between(this.hero.x, this.hero.y, BUS_FOREST_POS.x, BUS_FOREST_POS.y) < 105;
+  }
+  nearForestShop() {
+    return this.place === 'forest' && Phaser.Math.Distance.Between(this.hero.x, this.hero.y, FOREST_SHOP_POS.x, FOREST_SHOP_POS.y) < 96;
+  }
+  nearBowBench(): number {
+    if (this.place !== 'forest') return -1;
+    let best = -1, bestD = 76;
+    for (let i = 0; i < state.bowBenches.length; i++) {
+      const o = this.bowBenchObjs[i];
+      if (!o) continue;
+      const d = Phaser.Math.Distance.Between(this.hero.x, this.hero.y, o.img.x, o.img.y);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+  nearForestTree(): number {
+    if (this.place !== 'forest') return -1;
+    let best = -1, bestD = 86;
+    for (let i = 0; i < this.forestTrees.length; i++) {
+      const t = this.forestTrees[i];
+      if (t.respawnMs > 0) continue;
+      const d = Phaser.Math.Distance.Between(this.hero.x, this.hero.y, t.x, t.y);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  chopTree(idx: number) {
+    const t = this.forestTrees[idx];
+    if (!t || t.respawnMs > 0) return;
+    const axe = AXES[state.axeLevel];
+    t.hp = Math.max(0, t.hp - axe.dmg);
+    const felled = t.hp <= 0;
+    audio.chop(felled);
+    haptics.impact(felled ? 'heavy' : 'medium');
+    this.bounceHero(0.14);
+    this.spawnBurst(t.x, t.y - 6, felled ? 0x66bb6a : 0xb88456, felled ? 14 : 6, 82);
+    if (felled) {
+      t.respawnMs = TREE_RESPAWN_MS;
+      t.img.setTexture('forestStump').setPosition(t.x, t.y + 18);
+      state.wood += axe.wood;
+      this.floatText(t.x, t.y - 20, `+${axe.wood} 🪵`, '#d7a97b', true);
+      this.popHud('.hud-wood');
+      this.softShake(110, 0.0025);
+      this.save();
+      this.updateHtmlHud();
+    } else {
+      this.tweens.killTweensOf(t.img);
+      t.img.setX(t.x + (Math.random() < 0.5 ? -3 : 3));
+      this.tweens.add({ targets: t.img, x: t.x, duration: 90, ease: 'Back.easeOut' });
+      this.floatText(t.x, t.y - 22, `-${axe.dmg}`, '#ffe082');
+    }
+  }
+
+  interactBowBench(idx: number) {
+    const b = state.bowBenches[idx];
+    const obj = this.bowBenchObjs[idx];
+    if (!b || !obj) return;
+    if (b.ready) {
+      b.ready = false;
+      state.bows++;
+      audio.benchDone();
+      haptics.notify('success');
+      this.spawnBurst(obj.img.x, obj.img.y - 10, 0xffd54f, 12, 80);
+      this.floatText(obj.img.x, obj.img.y - 26, '+1 Лук 🏹', '#ffd54f', true);
+      this.popHud('.hud-bows');
+      this.refreshBowBenches();
+      this.save();
+      this.updateHtmlHud();
+      return;
+    }
+    if (b.remainingMs > 0) {
+      this.showToast(`Лук изготавливается: осталось ${Math.ceil(b.remainingMs / 1000)} сек.`);
+      return;
+    }
+    if (state.wood < WOOD_PER_BOW) {
+      audio.error();
+      haptics.notify('error');
+      this.showToast(`Нужно ${WOOD_PER_BOW} древесины для создания лука! Рубите деревья рядом.`);
+      return;
+    }
+    state.wood -= WOOD_PER_BOW;
+    b.remainingMs = BOW_CRAFT_MS;
+    audio.benchStart();
+    haptics.impact('medium');
+    this.spawnBurst(obj.img.x, obj.img.y - 8, 0xd7a97b, 7, 55);
+    this.floatText(obj.img.x, obj.img.y - 26, 'Лук запущен (1 мин)', '#80deea');
+    this.refreshBowBenches();
+    this.save();
+    this.updateHtmlHud();
+  }
+
+  updateForest(dt: number) {
+    for (let i = 0; i < this.forestTrees.length; i++) {
+      const t = this.forestTrees[i];
+      if (t.respawnMs > 0) {
+        t.respawnMs = Math.max(0, t.respawnMs - dt);
+        if (t.respawnMs === 0) {
+          t.hp = TREE_MAX_HP;
+          t.img.setTexture('forestTree').setPosition(t.x, t.y);
+          this.spawnBurst(t.x, t.y, 0x66bb6a, 8, 55);
+        }
+      }
+    }
+    if (this.frame % 15 === 0) this.refreshBowBenches();
+    if (state.vfx) {
+      this.forestSparkAcc += dt;
+      if (this.forestSparkAcc >= (state.ecoMode ? 650 : 380)) {
+        this.forestSparkAcc = 0;
+        for (let i = 0; i < state.bowBenches.length; i++) {
+          const b = state.bowBenches[i];
+          const o = this.bowBenchObjs[i];
+          if (o && !b.ready && b.remainingMs > 0) {
+            this.spawnBurst(o.img.x + (Math.random() - 0.5) * 20, o.img.y - 6, 0xd7a97b, 2, 42, 160);
+          }
+        }
+      }
+    }
+  }
+
+  renderBusUnlock() {
+    const win = this.panel('Второе производство — Луки');
+    win.style.width = 'min(440px,92vw)';
+    const p = win.appendChild(document.createElement('p'));
+    p.style.cssText = 'margin:6px 0 12px;color:#cfd8dc;line-height:1.45;font-size:14px';
+    p.textContent = `Откройте лесное производство луков за ${fmtUsd(BOW_UNLOCK_PRICE)}!\n\nВы получите доступ к автобусу в Лес, 1 бесплатный станок для луков и Деревянный топор. В лесу своя экономика: рубка деревьев, прокачка топора до Карбонового и продажа луков за миллионы $.`;
+    const bal = win.appendChild(document.createElement('div'));
+    bal.style.cssText = 'font-weight:700;color:#69f0ae;margin-bottom:12px';
+    bal.textContent = `Ваш баланс: ${fmtUsd(state.money)}`;
+    const row = win.appendChild(document.createElement('div'));
+    row.style.cssText = 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap';
+    const buyBtn = this.btn(row, `Купить за ${fmtUsd(BOW_UNLOCK_PRICE)}`, () => {
+      if (state.money < BOW_UNLOCK_PRICE) return;
+      state.money -= BOW_UNLOCK_PRICE;
+      state.bowUnlocked = true;
+      if (!state.bowBenches.length) state.bowBenches.push({ remainingMs: 0, ready: false });
+      this.updateCityBusLabel();
+      this.refreshBowBenches();
+      this.save();
+      audio.levelUp();
+      haptics.notify('success');
+      this.closeInventory();
+      this.enterForest();
+    }, '#2e7d32');
+    buyBtn.disabled = state.money < BOW_UNLOCK_PRICE;
+    this.btn(row, 'Закрыть', () => this.closeInventory(), '#c62828');
+  }
+
+  renderForestShop() {
+    const win = this.panel('Лесная лавка луков');
+    win.style.width = 'min(480px,94vw)';
+    const axe = AXES[state.axeLevel];
+    const nextAxe = AXES[state.axeLevel + 1];
+    const nextBenchPrice = BOW_BENCH_PRICES[state.bowBenches.length];
+
+    const summary = win.appendChild(document.createElement('div'));
+    summary.style.cssText = 'background:#242f38;border:1px solid #37474f;border-radius:7px;padding:10px;margin-bottom:10px;font-size:13px;line-height:1.5';
+    summary.innerHTML =
+      `Баланс: <b style="color:#69f0ae">${fmtUsd(state.money)}</b><br>` +
+      `Древесина: <b style="color:#d7a97b">${state.wood} 🪵</b> · Готовые луки: <b style="color:#ffd54f">${state.bows} 🏹</b><br>` +
+      `Топор: <b style="color:${axe.color}">${axe.name}</b> (урон ${axe.dmg}, +${axe.wood} 🪵 с дерева)`;
+
+    // 1. Продажа луков
+    const sellWrap = win.appendChild(document.createElement('div'));
+    sellWrap.style.cssText = 'background:#242f38;border:1px solid #2e7d32;border-radius:7px;padding:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap';
+    const sellTxt = sellWrap.appendChild(document.createElement('div'));
+    sellTxt.innerHTML = `<b>Продажа луков</b><br><small style="color:#90a4ae">Цена 1 лука: ${fmtUsd(BOW_SELL_PRICE)}</small>`;
+    const totalSell = state.bows * BOW_SELL_PRICE;
+    const sellBtn = this.btn(sellWrap, state.bows > 0 ? `Продать ${state.bows} шт. (${fmtUsd(totalSell)})` : 'Нет луков', () => {
+      if (state.bows < 1) return;
+      const earned = state.bows * BOW_SELL_PRICE;
+      state.money += earned;
+      state.stats.sold += earned;
+      state.bows = 0;
+      audio.sell(true);
+      haptics.notify('success');
+      this.save();
+      this.updateHtmlHud();
+      this.popHud('.hud-pill.money');
+      this.showToast(`Продано луков на ${fmtUsd(earned)}!`);
+      this.renderForestShop();
+    }, '#2e7d32');
+    sellBtn.disabled = state.bows < 1;
+
+    // 2. Прокачка топора
+    const axeWrap = win.appendChild(document.createElement('div'));
+    axeWrap.style.cssText = 'background:#242f38;border:1px solid #37474f;border-radius:7px;padding:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap';
+    const axeTxt = axeWrap.appendChild(document.createElement('div'));
+    if (nextAxe) {
+      axeTxt.innerHTML = `<b style="color:${nextAxe.color}">${nextAxe.name}</b><br><small style="color:#90a4ae">Урон ${nextAxe.dmg} · +${nextAxe.wood} 🪵 с дерева</small>`;
+      const axeBtn = this.btn(axeWrap, fmtUsd(nextAxe.price), () => {
+        if (state.money < nextAxe.price) return;
+        state.money -= nextAxe.price;
+        state.axeLevel++;
+        audio.levelUp();
+        haptics.notify('success');
+        this.save();
+        this.updateHtmlHud();
+        this.showToast(`Куплен ${nextAxe.name}!`);
+        this.renderForestShop();
+      }, '#1565c0');
+      axeBtn.disabled = state.money < nextAxe.price;
+    } else {
+      axeTxt.innerHTML = `<b style="color:#69f0ae">Карбоновый топор (Макс.)</b><br><small style="color:#90a4ae">Максимальный уровень топора достигнут</small>`;
+    }
+
+    // 3. Покупка станков для луков
+    const benchWrap = win.appendChild(document.createElement('div'));
+    benchWrap.style.cssText = 'background:#242f38;border:1px solid #37474f;border-radius:7px;padding:10px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap';
+    const benchTxt = benchWrap.appendChild(document.createElement('div'));
+    if (nextBenchPrice !== undefined) {
+      benchTxt.innerHTML = `<b>Новый станок луков (${state.bowBenches.length}/${BOW_BENCH_PRICES.length})</b><br><small style="color:#90a4ae">${WOOD_PER_BOW} 🪵 → 1 лук за 1 мин</small>`;
+      const benchBtn = this.btn(benchWrap, fmtUsd(nextBenchPrice), () => {
+        if (state.money < nextBenchPrice) return;
+        state.money -= nextBenchPrice;
+        state.bowBenches.push({ remainingMs: 0, ready: false });
+        this.refreshBowBenches();
+        audio.buy();
+        haptics.notify('success');
+        this.save();
+        this.updateHtmlHud();
+        this.showToast(`Куплен станок луков #${state.bowBenches.length}!`);
+        this.renderForestShop();
+      }, '#ef6c00');
+      benchBtn.disabled = state.money < nextBenchPrice;
+    } else {
+      benchTxt.innerHTML = `<b style="color:#69f0ae">Станки луков (${state.bowBenches.length}/${BOW_BENCH_PRICES.length}, Макс.)</b><br><small style="color:#90a4ae">Все станки установлены на площадке</small>`;
+    }
+
+    this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
+  }
+
   // ---------- Геймфил ----------
   frame = 0;
   hint!: Phaser.GameObjects.Text;
@@ -4890,11 +5528,11 @@ class Main extends Phaser.Scene {
         this.stepX = x; this.stepY = y;
       }
     }
-    if ((this.place === 'city' || this.place === 'flat') && !this.menuOpen && !this.pauseOpen && !this.settingsOpen) {
+    if ((this.place === 'city' || this.place === 'flat' || this.place === 'forest') && !this.menuOpen && !this.pauseOpen && !this.settingsOpen) {
       const sdx = x - this.heroStepX, sdy = y - this.heroStepY, sd = Math.hypot(sdx, sdy);
       if (sd > 26) {
         if (sd < 90) {
-          const surface = this.place === 'flat' ? 'flat' : state.snowCover ? 'snow' : this.activeEvent === 'rain' ? 'rain' : 'road';
+          const surface = this.place === 'flat' ? 'flat' : this.place === 'forest' ? 'snow' : state.snowCover ? 'snow' : this.activeEvent === 'rain' ? 'rain' : 'road';
           audio.step(surface);
         }
         this.heroStepX = x; this.heroStepY = y;
@@ -4942,6 +5580,13 @@ class Main extends Phaser.Scene {
 
   updateHint() {
     if (this.place === 'city') {
+      if (this.nearCityBus()) {
+        return this.showHint(
+          state.bowUnlocked ? '[E] Автобус в лес' : `[E] Лес (${fmtUsd(BOW_UNLOCK_PRICE)})`,
+          BUS_CITY_POS.x, BUS_CITY_POS.y - 42,
+          () => { if (state.bowUnlocked) this.enterForest(); else this.openModal('busUnlock'); }
+        );
+      }
       let i = this.nearGarage();
       if (i >= 0) return this.showHint(`[E] Взломать · ${this.lockOf(i).name}`, GARAGES[i].x, GARAGES[i].y - 36, () => { const n = this.nearGarage(); if (n >= 0) this.tryGarage(n); });
       i = this.nearBin();
@@ -4968,6 +5613,21 @@ class Main extends Phaser.Scene {
         const pos = this.storagePos(c)!;
         const lbl = c < 3 ? '[E] Тумбочка' : '[E] Стеллаж';
         return this.showHint(lbl, FLAT.x + pos.x * k, FLAT.y + pos.y * k - 18 * k, () => this.openInventory(c));
+      }
+    } else if (this.place === 'forest') {
+      if (this.nearForestBus()) return this.showHint('[E] Автобус в город', BUS_FOREST_POS.x, BUS_FOREST_POS.y - 42, () => this.leaveForest());
+      if (this.nearForestShop()) return this.showHint('[E] Лавка луков', FOREST_SHOP_POS.x, FOREST_SHOP_POS.y - 44, () => this.openModal('forestShop'));
+      const bi = this.nearBowBench();
+      if (bi >= 0) {
+        const b = state.bowBenches[bi];
+        const obj = this.bowBenchObjs[bi];
+        const lbl = b.ready ? '[E] Забрать лук 🏹' : b.remainingMs > 0 ? `Станок (${Math.ceil(b.remainingMs / 1000)}с)` : `[E] Сделать лук (${WOOD_PER_BOW} 🪵)`;
+        return this.showHint(lbl, obj.img.x, obj.img.y - 32, () => this.interactBowBench(bi));
+      }
+      const ti = this.nearForestTree();
+      if (ti >= 0) {
+        const t = this.forestTrees[ti];
+        return this.showHint(`[E] Рубить (${t.hp}/${TREE_MAX_HP})`, t.img.x, t.img.y - 44, () => this.chopTree(ti));
       }
     }
     this.hint.setVisible(false);
@@ -5104,7 +5764,7 @@ class Main extends Phaser.Scene {
     this.invOpen = false;
     this.input.keyboard?.enableGlobalCapture();
     this.input.keyboard?.resetKeys();
-    this.input.enabled = !this.menuOpen && !this.settingsOpen && !this.pauseOpen && (this.place === 'city' || this.place === 'flat');
+    this.input.enabled = !this.menuOpen && !this.settingsOpen && !this.pauseOpen && (this.place === 'city' || this.place === 'flat' || this.place === 'forest');
     this.invEl.style.display = 'none';
     this.treeEl.style.display = 'none';
     document.querySelectorAll('.inv-ghost').forEach(g => g.remove());
@@ -5284,6 +5944,18 @@ class Main extends Phaser.Scene {
     }
     for (let i = 0; i < state.binCooldowns.length; i++) {
       if (state.binCooldowns[i] > 0) state.binCooldowns[i] = Math.max(0, state.binCooldowns[i] - ms);
+    }
+    for (let i = 0; i < state.bowBenches.length; i++) {
+      const b = state.bowBenches[i];
+      if (!b.ready && b.remainingMs > 0) {
+        b.remainingMs = Math.max(0, b.remainingMs - ms);
+        if (b.remainingMs === 0) {
+          b.ready = true;
+          audio.benchDone();
+          haptics.notify('success');
+          if (!this.menuOpen) this.showToast(`Станок луков #${i + 1} готов! Заберите лук в лесу 🏹`);
+        }
+      }
     }
   }
 
@@ -5922,9 +6594,10 @@ class Main extends Phaser.Scene {
       this.pauseOpen = false;
       this.pauseEl.style.display = 'none';
       if (this.homeEl) this.homeEl.style.display = 'none';
-      if (this.place === 'lift' || this.place === 'hall') {
+      if (this.place === 'lift' || this.place === 'hall' || this.place === 'forest') {
         this.place = 'city';
         this.floor = 1;
+        this.cameras.main.setBounds(0, 0, this.W, this.H).startFollow(this.hero, true, 0.1, 0.1);
         this.hero.setPosition(HOUSE_DOOR.x, HOUSE_DOOR.y + 45).setScale(1);
       }
       this.showMenu();
@@ -5936,7 +6609,7 @@ class Main extends Phaser.Scene {
   closePause() {
     this.pauseOpen = false;
     if (this.pauseEl) this.pauseEl.style.display = 'none';
-    this.input.enabled = this.place === 'city' || this.place === 'flat';
+    this.input.enabled = this.place === 'city' || this.place === 'flat' || this.place === 'forest';
     this.layoutUI();
   }
 
@@ -5967,7 +6640,7 @@ class Main extends Phaser.Scene {
       this.openPause();
     } else {
       this.cameras.main.setVisible(true);
-      this.input.enabled = this.place === 'city' || this.place === 'flat';
+      this.input.enabled = this.place === 'city' || this.place === 'flat' || this.place === 'forest';
       this.layoutUI();
     }
   }
@@ -6693,6 +7366,9 @@ class Main extends Phaser.Scene {
   blocked(x: number, y: number, r = 10) {
     if (this.place === 'flat') {
       return this.flatSolids.some(s => x + r > s.x && x - r < s.right && y + r > s.y && y - r < s.bottom);
+    }
+    if (this.place === 'forest') {
+      return this.forestSolids.some(s => x + r > s.x && x - r < s.right && y + r > s.y && y - r < s.bottom);
     }
     if (this.blockedByPond(x, y, r)) return true;
     if (state.level < FACTORY_LEVEL &&
@@ -7480,7 +8156,7 @@ class Main extends Phaser.Scene {
     const scale = len > 1 ? 1 / len : 1;
     const size = this.place === 'flat' ? this.flatScale : 1;
     const mx = vx * scale * sp * size * safeDt / 1000, my = vy * scale * sp * size * safeDt / 1000;
-    const area = this.place === 'flat' ? FLAT : { x: 0, y: 0, w: this.W, h: this.H };
+    const area = this.place === 'flat' ? FLAT : this.place === 'forest' ? FOREST : { x: 0, y: 0, w: this.W, h: this.H };
     const prevX = this.hero.x, prevY = this.hero.y;
     const nx = Phaser.Math.Clamp(this.hero.x + mx, area.x + 10 * size, area.x + area.w - 10 * size);
     if (!this.blocked(nx, this.hero.y, 10 * size)) this.hero.x = nx;
@@ -7610,9 +8286,10 @@ class Main extends Phaser.Scene {
     }
 
     // обновление HTML HUD
-    if (this.place === 'city' && !this.menuOpen && !this.settingsOpen && !this.pauseOpen) {
+    if ((this.place === 'city' || this.place === 'forest') && !this.menuOpen && !this.settingsOpen && !this.pauseOpen) {
       if (!this.caseSpinning) this.updateHtmlHud();
-      this.drawMinimapDynamic();
+      if (this.place === 'city') this.drawMinimapDynamic();
+      if (this.place === 'forest') this.updateForest(safeDt);
     }
     if (!this.caseSpinning) this.updateFullSignal();
     this.drawLevel();
@@ -7623,6 +8300,7 @@ class Main extends Phaser.Scene {
       const nightness = this.nightAmount();
       const mood: AudioMood = this.menuOpen ? 'menu'
         : (this.pauseOpen || this.settingsOpen) ? 'paused'
+        : this.place === 'forest' ? 'day'
         : this.place !== 'city' ? 'flat'
         : nightness > 0.45 ? 'night' : 'day';
       audio.setMood(mood);
