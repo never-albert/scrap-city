@@ -187,7 +187,8 @@ const HERO_CHAR_PALETTE: Record<string, string> = {
 };
 
 const HERO_ART_FRAMES: string[][] = [
-  // Кадр 0: Idle (ровная симметричная стойка)
+  // ===== DOWN (0..3): вид спереди =====
+  // 0: Idle вниз
   [
     '................',
     '......oooo......',
@@ -210,7 +211,7 @@ const HERO_ART_FRAMES: string[][] = [
     '....oTto.oTto...',
     '...sssssssssss..',
   ],
-  // Кадр 1: Шаг правой (+1px подъём, ровный взмах рук и ног)
+  // 1: Шаг вниз A
   [
     '......oooo......',
     '....ooHHhHoo....',
@@ -233,7 +234,7 @@ const HERO_ART_FRAMES: string[][] = [
     '..........oooo..',
     '..ssssssssssss..',
   ],
-  // Кадр 2: Промежуточный
+  // 2: Промежуточный вниз
   [
     '................',
     '......oooo......',
@@ -256,7 +257,7 @@ const HERO_ART_FRAMES: string[][] = [
     '....oTto.oTto...',
     '...sssssssssss..',
   ],
-  // Кадр 3: Шаг левой (+1px подъём, противоположный шаг)
+  // 3: Шаг вниз B
   [
     '......oooo......',
     '....ooHHhHoo....',
@@ -279,7 +280,218 @@ const HERO_ART_FRAMES: string[][] = [
     '..oooo..........',
     '..ssssssssssss..',
   ],
+  // ===== UP (4..7): вид со спины =====
+  // 4: Idle вверх
+  [
+    '................',
+    '......oooo......',
+    '....ooHHhHoo....',
+    '...oHHhhhhHho...',
+    '...odHhdhdHdo...',
+    '...ookkkkkkoo...',
+    '....okkkkkko....',
+    '....okkkkkko....',
+    '....ookkkkoo....',
+    '...ooRrrrrRoo...',
+    '..oGGoRrvvoGGo..',
+    '..oGjjjrvjjjno..',
+    '..oGjjjjjjjjno..',
+    '..ozjjjjjjjnzo..',
+    '..ooouuuuuuooo..',
+    '....oPPpqqpo....',
+    '....oPpooqpo....',
+    '....oPpo.oqpo...',
+    '....oTto.oTto...',
+    '...sssssssssss..',
+  ],
+  // 5: Шаг вверх A
+  [
+    '......oooo......',
+    '....ooHHhHoo....',
+    '...oHHhhhhHho...',
+    '...odHhdhdHdo...',
+    '...ookkkkkkoo...',
+    '....okkkkkko....',
+    '....okkkkkko....',
+    '....ookkkkoo....',
+    '...ooRrrrrRoo...',
+    '..oGGoRrvvoGGo..',
+    '.oGjjjjrvjjjno..',
+    '.ozjjjjjjjjnno..',
+    '..ooGjjjjjjnzo..',
+    '....ouuuuuuuoo..',
+    '....oPPpqqppo...',
+    '...oPPpo.oqqpo..',
+    '...oTto...oqpo..',
+    '...oooo...oTto..',
+    '..........oooo..',
+    '..ssssssssssss..',
+  ],
+  // 6: Промежуточный вверх
+  [
+    '................',
+    '......oooo......',
+    '....ooHHhHoo....',
+    '...oHHhhhhHho...',
+    '...odHhdhdHdo...',
+    '...ookkkkkkoo...',
+    '....okkkkkko....',
+    '....okkkkkko....',
+    '....ookkkkoo....',
+    '...ooRrrrrRoo...',
+    '..oGGoRrvvoGGo..',
+    '..oGjjjrvjjjno..',
+    '..oGjjjjjjjjno..',
+    '..ozjjjjjjjnzo..',
+    '..ooouuuuuuooo..',
+    '....oPPpqqpo....',
+    '....oPpooqpo....',
+    '....oPpo.oqpo...',
+    '....oTto.oTto...',
+    '...sssssssssss..',
+  ],
+  // 7: Шаг вверх B
+  [
+    '......oooo......',
+    '....ooHHhHoo....',
+    '...oHHhhhhHho...',
+    '...odHhdhdHdo...',
+    '...ookkkkkkoo...',
+    '....okkkkkko....',
+    '....okkkkkko....',
+    '....ookkkkoo....',
+    '...ooRrrrrRoo...',
+    '..oGGoRrvvoGGo..',
+    '..oGjjjrvjjjjno.',
+    '..oGjjjjjjjjnzo.',
+    '..ozjjjjjjjnoo..',
+    '..oouuuuuuuo....',
+    '...oPPpqqppo....',
+    '..oPqqo.oPPpo...',
+    '..oqpo...oTto...',
+    '..oTto...oooo...',
+    '..oooo..........',
+    '..ssssssssssss..',
+  ],
+  // ===== SIDE (8..11): профиль вправо (влево через flipX) =====
+  // 8: Idle вправо
+  [
+    '................',
+    '.....oooo.......',
+    '....oHHhHoo.....',
+    '...oHHhhhhHo....',
+    '...odHhdHddo....',
+    '...okkfffffo....',
+    '...okkfSffSo....',
+    '...okkfSffoo....',
+    '....okfffggo....',
+    '...oRrrrrrRoo...',
+    '..oRvoGGjjjno...',
+    '...ooGGjjjjno...',
+    '....oGjjzjjno...',
+    '....oGjjzjjno...',
+    '....oouuuuuoo...',
+    '.....oPPqqpo....',
+    '.....oPPqqpo....',
+    '.....oPPqpo.....',
+    '.....oTTtto.....',
+    '....sssssssss...',
+  ],
+  // 9: Шаг вправо A (широкий шаг)
+  [
+    '.....oooo.......',
+    '....oHHhHoo.....',
+    '...oHHhhhhHo....',
+    '...odHhdHddo....',
+    '...okkfffffo....',
+    '...okkfSffSo....',
+    '...okkfSffoo....',
+    '....okfffggo....',
+    '..ooRrrrrrRoo...',
+    '.oRvvoGGjjjno...',
+    '..oooGGjjjjjno..',
+    '....oGjjjjjzno..',
+    '...oGjjjjjjoo...',
+    '....ouuuuuuo....',
+    '....oPPpqqpo....',
+    '...oqqpo.oPPo...',
+    '..oqppo...oPpo..',
+    '..oTto....oTto..',
+    '..oooo....oooo..',
+    '..ssssssssssss..',
+  ],
+  // 10: Промежуточный вправо
+  [
+    '................',
+    '.....oooo.......',
+    '....oHHhHoo.....',
+    '...oHHhhhhHo....',
+    '...odHhdHddo....',
+    '...okkfffffo....',
+    '...okkfSffSo....',
+    '...okkfSffoo....',
+    '....okfffggo....',
+    '...oRrrrrrRoo...',
+    '..oRvoGGjjjno...',
+    '...ooGGjjjjno...',
+    '....oGjjzjjno...',
+    '....oGjjzjjno...',
+    '....oouuuuuoo...',
+    '.....oPPqqpo....',
+    '.....oPPqqpo....',
+    '.....oPPqpo.....',
+    '.....oTTtto.....',
+    '....sssssssss...',
+  ],
+  // 11: Шаг вправо B (обратный мах рук и ног)
+  [
+    '.....oooo.......',
+    '....oHHhHoo.....',
+    '...oHHhhhhHo....',
+    '...odHhdHddo....',
+    '...okkfffffo....',
+    '...okkfSffSo....',
+    '...okkfSffoo....',
+    '....okfffggo....',
+    '..ooRrrrrrRoo...',
+    '.oRvvoGGjjjno...',
+    '...oGGjjjjno....',
+    '..ozGjjjjjno....',
+    '..ooGjjjjjno....',
+    '....ouuuuuuo....',
+    '....oPPpqqpo....',
+    '...oPPpo.oqqo...',
+    '..oPpo....oqpo..',
+    '..oTto....oTto..',
+    '..oooo....oooo..',
+    '..ssssssssssss..',
+  ],
 ];
+
+type HeroDir = 'down' | 'up' | 'left' | 'right';
+function stepHeroAnim(hero: Phaser.GameObjects.Sprite, dir: HeroDir, vx: number, vy: number): HeroDir {
+  if (vx !== 0 || vy !== 0) {
+    let nextDir: HeroDir = dir;
+    if (Math.abs(vx) >= Math.abs(vy)) {
+      nextDir = vx < 0 ? 'left' : 'right';
+    } else {
+      nextDir = vy < 0 ? 'up' : 'down';
+    }
+    const animKey = nextDir === 'down' ? 'hero-walk-down' : nextDir === 'up' ? 'hero-walk-up' : 'hero-walk-side';
+    hero.setFlipX(nextDir === 'left');
+    if (!hero.anims.isPlaying || hero.anims.currentAnim?.key !== animKey) {
+      hero.play(animKey);
+    }
+    return nextDir;
+  }
+  if (hero.anims.isPlaying) {
+    hero.stop();
+    const idleFrame = dir === 'down' ? 0 : dir === 'up' ? 4 : 8;
+    hero.setFlipX(dir === 'left');
+    hero.setFrame(idleFrame);
+  }
+  return dir;
+}
 
 function renderHeroSpriteSheet(scene: Phaser.Scene, key = 'hero-sheet', scale = 2) {
   if (scene.textures.exists(key)) return;
@@ -2316,14 +2528,21 @@ function renderBuildingSprites(scene: Phaser.Scene) {
 
 function ensureSprites(scene: Phaser.Scene) {
   renderHeroSpriteSheet(scene, 'hero-sheet', 2);
-  if (!scene.anims.exists('hero-walk')) {
-    scene.anims.create({
-      key: 'hero-walk',
-      frames: scene.anims.generateFrameNumbers('hero-sheet', { start: 0, end: 3 }),
-      frameRate: 9,
-      repeat: -1,
-    });
-  }
+  const dirs: [string, number, number][] = [
+    ['hero-walk-down', 0, 3],
+    ['hero-walk-up', 4, 7],
+    ['hero-walk-side', 8, 11],
+  ];
+  dirs.forEach(([key, start, end]) => {
+    if (!scene.anims.exists(key)) {
+      scene.anims.create({
+        key,
+        frames: scene.anims.generateFrameNumbers('hero-sheet', { start, end }),
+        frameRate: 9,
+        repeat: -1,
+      });
+    }
+  });
   renderScrapSprites(scene, 1);
   HEAVY_SPRITES.forEach((m, i) => renderPixelArt(scene, m, SPRITE_PALETTE, `heavy-${i}`, 2));
   renderBuildingSprites(scene);
@@ -2702,6 +2921,7 @@ class Main extends Phaser.Scene {
     this.heroLight = undefined;
     this.heroBeam = undefined;
     this.heroAimAngle = 0;
+    this.heroDir = 'down';
     this.forestSolids = [];
     this.forestTrees = [];
     this.bowBenchObjs = [];
@@ -4681,6 +4901,7 @@ class Main extends Phaser.Scene {
   heroLight?: Phaser.GameObjects.Image;
   heroBeam?: Phaser.GameObjects.Image;
   heroAimAngle = 0;
+  heroDir: HeroDir = 'down';
 
   nightAmount() {
     return Math.max(0, -Math.cos(this.time.now / 240000 * Math.PI * 2));
@@ -8377,18 +8598,9 @@ class Main extends Phaser.Scene {
     }
     if (this.invOpen || this.settingsOpen || this.pauseOpen || this.buildMenuOpen || this.menuOpen || this.place === 'lift' || this.place === 'hall') vx = vy = 0;
 
-    // анимация ходьбы и поворот спрайта
-    if (vx !== 0 || vy !== 0) {
-      if (vx < 0) this.hero.setFlipX(true);
-      else if (vx > 0) this.hero.setFlipX(false);
-      this.heroAimAngle = Math.atan2(vy, vx);
-      if (!this.hero.anims.isPlaying || this.hero.anims.currentAnim?.key !== 'hero-walk') {
-        this.hero.play('hero-walk');
-      }
-    } else if (this.hero.anims.isPlaying) {
-      this.hero.stop();
-      this.hero.setFrame(0);
-    }
+    // анимация ходьбы и поворот спрайта (4 направления)
+    if (vx !== 0 || vy !== 0) this.heroAimAngle = Math.atan2(vy, vx);
+    this.heroDir = stepHeroAnim(this.hero, this.heroDir, vx, vy);
 
     const len = Math.hypot(vx, vy);
     const scale = len > 1 ? 1 / len : 1;
@@ -8596,6 +8808,7 @@ class TutorialScene extends Phaser.Scene {
   constructor() { super('Tutorial'); }
 
   hero!: Phaser.GameObjects.Sprite;
+  tutHeroDir: HeroDir = 'down';
   cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   wasd!: Record<string, Phaser.Input.Keyboard.Key>;
   joyBase!: Phaser.GameObjects.Arc;
@@ -9307,14 +9520,7 @@ class TutorialScene extends Phaser.Scene {
     }
     if (this.modalKind) vx = vy = 0;
 
-    if (vx !== 0 || vy !== 0) {
-      if (vx < 0) this.hero.setFlipX(true);
-      else if (vx > 0) this.hero.setFlipX(false);
-      if (!this.hero.anims.isPlaying || this.hero.anims.currentAnim?.key !== 'hero-walk') this.hero.play('hero-walk');
-    } else if (this.hero.anims.isPlaying) {
-      this.hero.stop();
-      this.hero.setFrame(0);
-    }
+    this.tutHeroDir = stepHeroAnim(this.hero, this.tutHeroDir, vx, vy);
 
     const len = Math.hypot(vx, vy);
     const k = len > 1 ? 1 / len : 1;
