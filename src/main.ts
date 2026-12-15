@@ -850,6 +850,7 @@ const OFFLINE_SKILLS = [
 const PILES = [70, 90, 110, 135];
 const RARE = [0.015, 0.025, 0.035, 0.05];
 const SPEED_SKILLS = [1.00, 1.05, 1.10, 1.15];
+const MAGNET_SKILLS = [0, 75, 115, 165];
 const COSTS = [0, 1, 2, 2];
 const HEAVY = [
   { name: 'Холодильник', fee: 50, gives: { iron: 15, alu: 6, copper: 3 } },
@@ -986,6 +987,7 @@ interface State {
   attention: number;
   luck: number;
   moveSpeed: number;
+  magnetSkill: number;
   crew: Worker[];
   orders: { need: Partial<Stock>; reward: number }[];
   cases: number;
@@ -1014,7 +1016,7 @@ function defaultState(): State {
   return {
     money: 0, capacity: 10, detector: false, workers: 0, workerDetectors: 0, magnet: false,
     lastSeen: 0, maxSeenTime: 0, volume: 0.7, musicVol: 0.5, sfxVol: 0.8, muted: false, haptics: true, vfx: true, snowCover: false, snowfall: false, antialias: true, ecoMode: false,
-    level: 1, xp: 0, offline: 0, attention: 0, luck: 0, moveSpeed: 0, crew: [], orders: [], cases: 0, heavy: [],
+    level: 1, xp: 0, offline: 0, attention: 0, luck: 0, moveSpeed: 0, magnetSkill: 0, crew: [], orders: [], cases: 0, heavy: [],
     benches: [], shelves: [], lockpicks: 0, energyMs: 0,
     garageCooldowns: GARAGES.map(() => 0),
     binCooldowns: PARK_BINS.map(() => 0),
@@ -1199,6 +1201,7 @@ function loadAndSanitizeState(overrideRaw?: unknown): { state: State; repaired: 
     base.attention = num('attention', 0, PILES.length - 1, 0, true);
     base.luck = num('luck', 0, RARE.length - 1, 0, true);
     base.moveSpeed = num('moveSpeed', 0, SPEED_SKILLS.length - 1, 0, true);
+    base.magnetSkill = num('magnetSkill', 0, MAGNET_SKILLS.length - 1, 0, true);
     base.achSynced = bool('achSynced', false);
     base.cases = num('cases', 0, 100000, 0, true);
     base.lockpicks = num('lockpicks', 0, 100000, 0, true);
@@ -1444,6 +1447,7 @@ const BRANCHES = [
   { key: 'attention' as const, title: 'Внимательность', nodes: PILES.map(n => `Лома на карте: ${n}`) },
   { key: 'luck' as const, title: 'Удача', nodes: RARE.map(c => `Золото: ${+(c * 100).toFixed(1)}%`) },
   { key: 'moveSpeed' as const, title: 'Скорость', nodes: SPEED_SKILLS.map(m => `Скорость ${Math.round(m * 100)}%`) },
+  { key: 'magnetSkill' as const, title: 'Магнитик', nodes: MAGNET_SKILLS.map(r => (r === 0 ? 'База' : `Притяжение +${r}`)) },
 ];
 
 interface Achievement {
@@ -8175,7 +8179,9 @@ class Main extends Phaser.Scene {
     if (this.place === 'city') {
       const hx = this.hero.x, hy = this.hero.y;
       const scanRSq = state.detector ? 260 * 260 : 0;
-      const magnetRSq = 130 * 130;
+      const magnetR = (state.magnet ? 130 : 0) + MAGNET_SKILLS[state.magnetSkill];
+      const magnetRSq = magnetR * magnetR;
+      const cullR = Math.max(270, magnetR + 20);
       const pickupSq = 24 * 24;
       const heavySq = 28 * 28;
       let bagW = this.bagWeight();
@@ -8183,16 +8189,16 @@ class Main extends Phaser.Scene {
       for (let i = this.piles.length - 1; i >= 0; i--) {
         const p = this.piles[i];
         let dx = hx - p.x, dy = hy - p.y;
-        if (Math.abs(dx) > 270 || Math.abs(dy) > 270) { // далёкие кучи дальше не считаем
+        if (Math.abs(dx) > cullR || Math.abs(dy) > cullR) { // далёкие кучи дальше не считаем
           if (p.visible === p.hidden) p.setVisible(!p.hidden);
           continue;
         }
         let dSq = dx * dx + dy * dy;
 
-        if (state.magnet && p.heavy === undefined && p.visible && dSq < magnetRSq && dSq > 1 &&
+        if (magnetR > 0 && p.heavy === undefined && p.visible && dSq < magnetRSq && dSq > 1 &&
           bagW + p.weight <= state.capacity && this.cachedSight(p, hx, hy)) {
           const d = Math.sqrt(dSq);
-          const step = Math.min(d, (260 + (130 - d) * 3) * safeDt / 1000);
+          const step = Math.min(d, (260 + state.magnetSkill * 45 + (magnetR - d) * 3) * safeDt / 1000);
           const px = p.x + (dx / d) * step, py = p.y + (dy / d) * step;
           if (!this.blocked(px, py, 6)) {
             p.setPosition(px, py);
