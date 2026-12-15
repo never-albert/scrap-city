@@ -127,142 +127,168 @@ function renderSpriteSheet(scene: Phaser.Scene, frames: number[][][], palette: (
     ?.setFilter(Phaser.Textures.FilterMode.NEAREST);
 }
 
-// Главный герой (20x24 арт-пикселей, 4 кадра): детализированный сборщик металлолома в 3/4 стиле
+// Главный герой (24x28 арт-пикселей, 4 кадра): уличный сборщик в стиле пост-совка / зимы
+// Вязаная шапка-бини с налобным фонариком, тёплый бордовый шарф, оливковая куртка-бомбер, массивный рюкзак и тяжёлые ботинки
 const HERO_CHAR_PALETTE: Record<string, string> = {
   '.': '',
-  'o': '#18202c', // чёткий тёмный контур
+  'o': '#161c26', // чёткий тёмный контур
   's': 'rgba(12,18,28,0.34)', // тень на земле
-  'C': '#ff9e3d', // кепка блик
-  'c': '#e86a17', // кепка основная
-  'd': '#b3420e', // кепка тень / козырёк
-  'h': '#4a3022', // волосы
-  'S': '#ffe2c2', // кожа блик
-  'f': '#f5c798', // кожа основная
-  'g': '#d99e6c', // кожа тень
-  'w': '#ffffff', // блик в глазах / воротник
-  'K': '#b87444', // рюкзак блик
-  'k': '#8a502c', // рюкзак основной
-  'm': '#593119', // рюкзак тень
-  'y': '#fdd835', // пряжка / значок / золото
-  'B': '#4f97e0', // куртка блик
-  'b': '#2a6db5', // куртка основная
-  'n': '#1a477d', // куртка тень
-  'l': '#3b281e', // ремень
-  'P': '#4d6075', // штаны блик
-  'p': '#354557', // штаны основные
-  'q': '#222d3a', // штаны тень
-  'T': '#544238', // ботинок блик
-  't': '#2e231e', // ботинок основной
+  'H': '#485a73', // шапка-бини блик / рёбра вязки
+  'h': '#303e52', // шапка-бини основная
+  'd': '#1f2836', // шапка-бини тень / ремешок фонарика
+  'L': '#fff6bf', // линза налобного фонарика (яркий центр)
+  'l': '#ffca45', // свечение / ободок фонарика
+  'M': '#9db0c4', // корпус фонарика / металл
+  'S': '#ffe2c4', // кожа блик
+  'f': '#f4c69c', // кожа основная
+  'g': '#d69c70', // кожа тень
+  'e': '#e68c7e', // лёгкий морозный румянец
+  'w': '#ffffff', // блик в глазах
+  'R': '#d6524b', // шарф блик
+  'r': '#a62e32', // шарф основной
+  'v': '#6b1a22', // шарф тень / полоска
+  'K': '#ab7d50', // рюкзак блик
+  'k': '#7d5634', // рюкзак основной
+  'm': '#4f341d', // рюкзак тень
+  'c': '#c97834', // медная трубка / инструмент в рюкзаке
+  'y': '#e0b84c', // латунная пряжка / замок молнии
+  'G': '#73915a', // оливковый бомбер блик
+  'j': '#526b42', // оливковый бомбер основной
+  'n': '#35472b', // оливковый бомбер тень
+  'u': '#273325', // манжеты / резинка бомбера
+  'z': '#26303d', // молния / перчатки
+  'P': '#49586b', // штаны блик
+  'p': '#313c4a', // штаны основные
+  'q': '#1f2733', // штаны тень
+  'T': '#54433a', // тяжёлый ботинок блик
+  't': '#2e241f', // тяжёлый ботинок основной
+  'x': '#1a1514', // подошва берцев
 };
 
 const HERO_ART_FRAMES: string[][] = [
-  // Кадр 0: Idle (спокойная стойка 3/4)
+  // Кадр 0: Idle (уверенная стойка 3/4)
   [
-    '....................',
-    '.......oooooo.......',
-    '.....ooCCccccoo.....',
-    '....oCCcccccccco....',
-    '....occccccccddoo...',
-    '...ooddddddddddCdo..',
-    '....ohhoooooooo.....',
-    '....ohfSSfffffgo....',
-    '....ohffwofwofgo....',
-    '....ooffffffffgo....',
-    '.....oofggggggo.....',
-    '....oooomooooooo....',
-    '...oKKkoBwwbBBbbo...',
-    '..oKKkkoBbbbybbboo..',
-    '..oKkkkoBbbbbbbnfo..',
-    '..oKkmkoobbbbbnnfo..',
-    '...okmkooolylnnooo..',
-    '....ooo.oPPppqpo....',
-    '........oPppqppo....',
-    '........oPpoopqo....',
-    '........oTto.oTto...',
-    '.......oTTto.oTTto..',
-    '.......ooooo.ooooo..',
-    '.....sssssssssss....',
+    '........................',
+    '.........oooooo.........',
+    '.......ooHHhhHhoo.......',
+    '......oHHhhhhhHHho......',
+    '......ohHhhhhhhHho......',
+    '.....ooodddddddMLLo.....',
+    '.....oHhhHhhhhdMLLlo....',
+    '.....ooodddddddMllo.....',
+    '......oofSSfffffgo......',
+    '......offfwofwofgo......',
+    '......oofefofffego......',
+    '....oo..oofggggoo.......',
+    '...ocMooorRRrrvvoo......',
+    '..ooKkooorrRrrvvvvo.....',
+    '.oKKKkkoorrvoGGjjjoo....',
+    '.oKkkKkoovooGGjjzjjjo...',
+    '.oKykKkooo.oGjjjzyjjno..',
+    '.oKkkmmko..oGjjjzjjnno..',
+    '.oKkmmmko..ojjjjzjjnzo..',
+    '..okmmkko..ouuuuzuuuzo..',
+    '...ooooo...oPPppqpppo...',
+    '...........oPpppqqppo...',
+    '...........oPppo.oqqo...',
+    '..........oPPpo..opqo...',
+    '..........oTTto..oTTto..',
+    '.........oTTtto..oTTtto.',
+    '.........oxxxxo..oxxxxo.',
+    '.......ssssssssssssss...',
   ],
-  // Кадр 1: Шаг правой ногой (тело чуть приподнято на 1 арт-пиксель, взмах рук)
+  // Кадр 1: Шаг правой ногой (корпус +1px вверх, шарф колышется, взмах рук)
   [
-    '.......oooooo.......',
-    '.....ooCCccccoo.....',
-    '....oCCcccccccco....',
-    '....occccccccddoo...',
-    '...ooddddddddddCdo..',
-    '....ohhoooooooo.....',
-    '....ohfSSfffffgo....',
-    '....ohffwofwofgo....',
-    '....ooffffffffgo....',
-    '.....oofggggggo.....',
-    '....oooomooooooo....',
-    '...oKKkoBwwbBBbbo...',
-    '..oKKkkoBbbbybbboo..',
-    '..oKkkkoBbbbbbbbofo.',
-    '..oKkmkoobbbbbnnoo..',
-    '...okmkooolylnno....',
-    '....ooo.oPPppqpo....',
-    '.......oPPpooqppo...',
-    '......oPppo..oqpqo..',
-    '.....oTTto....oTto..',
-    '.....ooooo....oTTto.',
-    '..............ooooo.',
-    '....ssssssssssss....',
-    '....................',
+    '.........oooooo.........',
+    '.......ooHHhhHhoo.......',
+    '......oHHhhhhhHHho......',
+    '......ohHhhhhhhHho......',
+    '.....ooodddddddMLLo.....',
+    '.....oHhhHhhhhdMLLlo....',
+    '.....ooodddddddMllo.....',
+    '......oofSSfffffgo......',
+    '......offfwofwofgo......',
+    '......oofefofffego......',
+    '....oo..oofggggoo.......',
+    '...ocMooorRRrrvvoo......',
+    '..ooKkooorrRrrvvvvo.....',
+    '.oKKKkkovrrvoGGjjjoo....',
+    '.oKkkKkoorooGGjjzjjjo...',
+    '.oKykKkooo.oGjjjzyjjno..',
+    '.oKkkmmko..oGjjjzjjnjzo.',
+    '.oKkmmmko..ojjjjzjjnoo..',
+    '..okmmkko..ouuuuzuuuo...',
+    '...ooooo..oPPppqqpppo...',
+    '.........oPPppo.oqqppo..',
+    '........oPpppo...oqpqo..',
+    '.......oTTtto.....oTto..',
+    '.......oxxxxo....oTTtto.',
+    '.................oxxxxo.',
+    '......ssssssssssssssss..',
+    '........................',
+    '........................',
   ],
   // Кадр 2: Промежуточный (опора)
   [
-    '....................',
-    '.......oooooo.......',
-    '.....ooCCccccoo.....',
-    '....oCCcccccccco....',
-    '....occccccccddoo...',
-    '...ooddddddddddCdo..',
-    '....ohhoooooooo.....',
-    '....ohfSSfffffgo....',
-    '....ohffwofwofgo....',
-    '....ooffffffffgo....',
-    '.....oofggggggo.....',
-    '....oooomooooooo....',
-    '...oKKkoBwwbBBbbo...',
-    '..oKKkkoBbbbybbboo..',
-    '..oKkkkoBbbbbbbnfo..',
-    '..oKkmkoobbbbbnnfo..',
-    '...okmkooolylnnooo..',
-    '....ooo.oPPppqpo....',
-    '........oPppqppo....',
-    '........oPpoopqo....',
-    '........oTto.oTto...',
-    '.......oTTto.oTTto..',
-    '.......ooooo.ooooo..',
-    '.....sssssssssss....',
+    '........................',
+    '.........oooooo.........',
+    '.......ooHHhhHhoo.......',
+    '......oHHhhhhhHHho......',
+    '......ohHhhhhhhHho......',
+    '.....ooodddddddMLLo.....',
+    '.....oHhhHhhhhdMLLlo....',
+    '.....ooodddddddMllo.....',
+    '......oofSSfffffgo......',
+    '......offfwofwofgo......',
+    '......oofefofffego......',
+    '....oo..oofggggoo.......',
+    '...ocMooorRRrrvvoo......',
+    '..ooKkooorrRrrvvvvo.....',
+    '.oKKKkkoorrvoGGjjjoo....',
+    '.oKkkKkoovooGGjjzjjjo...',
+    '.oKykKkooo.oGjjjzyjjno..',
+    '.oKkkmmko..oGjjjzjjnno..',
+    '.oKkmmmko..ojjjjzjjnzo..',
+    '..okmmkko..ouuuuzuuuzo..',
+    '...ooooo...oPPppqpppo...',
+    '...........oPpppqqppo...',
+    '...........oPppo.oqqo...',
+    '..........oPPpo..opqo...',
+    '..........oTTto..oTTto..',
+    '.........oTTtto..oTTtto.',
+    '.........oxxxxo..oxxxxo.',
+    '.......ssssssssssssss...',
   ],
-  // Кадр 3: Шаг левой ногой (тело приподнято, противоположный шаг и взмах рук)
+  // Кадр 3: Шаг левой ногой (корпус +1px вверх, противоположный шаг и взмах рук)
   [
-    '.......oooooo.......',
-    '.....ooCCccccoo.....',
-    '....oCCcccccccco....',
-    '....occccccccddoo...',
-    '...ooddddddddddCdo..',
-    '....ohhoooooooo.....',
-    '....ohfSSfffffgo....',
-    '....ohffwofwofgo....',
-    '....ooffffffffgo....',
-    '.....oofggggggo.....',
-    '....oooomooooooo....',
-    '...oKKkoBwwbBBbbo...',
-    '..oKKkkoBbbbybbboo..',
-    '..oKkkkoBbbbbbnfo...',
-    '..oKkmkofobbbbnno...',
-    '...okmkooolylnno....',
-    '....ooo.oPPppqpo....',
-    '........oPqpoPPpo...',
-    '.......oqpqo.oPppo..',
-    '.......oTto...oTTto.',
-    '......oTTto...ooooo.',
-    '......ooooo.........',
-    '.....ssssssssssss...',
-    '....................',
+    '.........oooooo.........',
+    '.......ooHHhhHhoo.......',
+    '......oHHhhhhhHHho......',
+    '......ohHhhhhhhHho......',
+    '.....ooodddddddMLLo.....',
+    '.....oHhhHhhhhdMLLlo....',
+    '.....ooodddddddMllo.....',
+    '......oofSSfffffgo......',
+    '......offfwofwofgo......',
+    '......oofefofffego......',
+    '....oo..oofggggoo.......',
+    '...ocMooorRRrrvvoo......',
+    '..ooKkooorrRrrvvvvo.....',
+    '.oKKKkkoorrvoGGjjjoo....',
+    '.oKkkKkoovooGGjjzjjjo...',
+    '.oKykKkooo.oGjjjzyjjno..',
+    '.oKkkmmko.ozGjjjzjjno...',
+    '.oKkmmmko.oojjjjzjjno...',
+    '..okmmkko..ouuuuzuuuo...',
+    '...ooooo...oPPppqqppo...',
+    '..........oPqqo.oPPppo..',
+    '.........oqqpo...oPpppo.',
+    '.........oTto.....oTTtto',
+    '........oTTtto....oxxxxo',
+    '........oxxxxo..........',
+    '.......sssssssssssssss..',
+    '........................',
+    '........................',
   ],
 ];
 
@@ -4390,7 +4416,7 @@ class Main extends Phaser.Scene {
       if (d > 18) {
         if (d < 80) { // после телепорта след не ставим
           const side = this.stepNext % 2 ? 4 : -4;
-          this.steps[this.stepNext].setPosition(x - (dy / d) * side, y + 16 + (dx / d) * side).setRotation(Math.atan2(dy, dx) + Math.PI / 2).setAlpha(0.55).setVisible(true);
+          this.steps[this.stepNext].setPosition(x - (dy / d) * side, y + 19 + (dx / d) * side).setRotation(Math.atan2(dy, dx) + Math.PI / 2).setAlpha(0.55).setVisible(true);
           this.stepNext = (this.stepNext + 1) % this.steps.length;
         }
         this.stepX = x; this.stepY = y;
