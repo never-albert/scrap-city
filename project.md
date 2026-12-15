@@ -5,7 +5,9 @@
 ## Ссылки и деплой
 - **Игра (GitHub Pages):** https://never-albert.github.io/scrap-city/ (автодеплой на каждый push в `main` через `.github/workflows/deploy.yml`, `vite.config.ts` с `base: './'`)
 - **Репозиторий:** https://github.com/never-albert/scrap-city (пользователь `never-albert`)
-- **Бэкенд оплаты (Netlify Functions):** `https://scrap-city-game.netlify.app/.netlify/functions/stars` (проект `scrap-city-game`, переменная окружения `BOT_TOKEN` прописана на Netlify, Telegram webhook привязан сюда же)
+- **Бэкенд оплаты и рейтинга (Netlify Functions, проект `scrap-city-game`):**
+  - `https://scrap-city-game.netlify.app/.netlify/functions/stars` — оплата Telegram Stars (`XTR`) и webhook (`pre_checkout_query`, `/start`), переменная окружения `BOT_TOKEN`.
+  - `https://scrap-city-game.netlify.app/.netlify/functions/leaderboard` — глобальный топ игроков (хранение в `@netlify/blobs`, верификация Telegram `initData` по `BOT_TOKEN`, поддержка браузерных никнеймов).
 - **Telegram Mini App:** https://t.me/scrap_city_bot/play
 
 ## Стек и структура
@@ -15,6 +17,7 @@
   - `src/main.ts` (~5950 строк) — вся логика игры, сцены `Main` и `TutorialScene`, пиксель-арт спрайты, процедурный Web Audio звук, HTML/CSS интерфейс, сохранения.
   - `index.html` — подключает `https://telegram.org/js/telegram-web-app.js`, настраивает mobile viewport и `touch-action: none`.
   - `netlify/functions/stars.ts` — Netlify Function для создания инвойсов Telegram Stars (`XTR`) и обработки webhook (`pre_checkout_query`, `/start`).
+  - `netlify/functions/leaderboard.ts` — Netlify Function для глобального топа игроков (`@netlify/blobs`, топ-50, верификация Telegram `initData`).
   - `netlify.toml` — конфиг сборки Netlify (`command = "npm run build"`, `publish = "dist"`).
   - `telegram-cover.png` — обложка `640×360` для BotFather (не отслеживается или в корне; в `.gitignore` исключены `*.bak`, `dist/`, `node_modules/`, `.netlify/`).
   - Резервные копии в `src/` (`*.bak`, игнорируются git): `main.soviet.ts.bak` (ранняя советская версия города), `main.claude.ts.bak`, `main.country.bak`.
@@ -44,8 +47,8 @@
 
 ## Интерфейс (UI) и визуал
 - **Единый современный HTML/CSS стиль (`Segoe UI`, `#1b232a`, размытие, скругления):**
-  - **Главное меню (`SCRAP CITY`):** полноэкранная HTML-страница с фоном интерьера цеха, анимированным конвейером с металлоломом снизу, белым текстом пунктов слева (`ИГРАТЬ`, `ОБУЧЕНИЕ`, `ДОСТИЖЕНИЯ`, `НАСТРОЙКИ`, `ДОНАТ ⭐`, `ВЫЙТИ`).
-  - **ESC-меню паузы (`ПАУЗА`):** левосторонний список на размытом фоне города (`ПРОДОЛЖИТЬ`, `НАСТРОЙКИ`, `СОХРАНИТЬ ИГРУ`, `ДОСТИЖЕНИЯ`, `ВЫЙТИ В МЕНЮ`). Шестерёнка из правого верхнего угла убрана.
+  - **Главное меню (`SCRAP CITY`):** полноэкранная HTML-страница с фоном интерьера цеха, анимированным конвейером с металлоломом снизу, белым текстом пунктов слева (`ИГРАТЬ`, `ОБУЧЕНИЕ`, `ДОСТИЖЕНИЯ`, `ТОП ИГРОКОВ`, `ДОНАТ ⭐`, `НАСТРОЙКИ`, `ВЫЙТИ`).
+  - **ESC-меню паузы (`ПАУЗА`):** левосторонний список на размытом фоне города (`ПРОДОЛЖИТЬ`, `НАСТРОЙКИ`, `СОХРАНИТЬ ИГРУ`, `ДОСТИЖЕНИЯ`, `ТОП ИГРОКОВ`, `ВЫЙТИ В МЕНЮ`). Шестерёнка из правого верхнего угла убрана.
   - **Настройки (`set-page`):** полноэкранная HTML-страница с вкладками слева (`Звук`, `Графика`, `Сохранение`). Во вкладке «Звук»: тумблер звука, 3 ползунка (`Общая громкость`, `Музыка`, `Эффекты и эмбиент`) и тумблер «Вибрация» (`Telegram.WebApp.HapticFeedback`). Во вкладке «Графика»: тумблер «Визуальные эффекты», снег, сглаживание текста и эко-режим. Ежедневные награды и достижения убраны из настроек.
   - **Игровой HUD, магазин, XP-бар и док действий:** переведены на HTML/CSS (`hud-root`, `shop-wrap`, `lvl-bar`, `dock`). На телефонах (определяется через `pointer: coarse` или ширину `< 700px`) появляется виртуальный джойстик, свёрнутый магазин, кнопка Пауза и контекстная кнопка действия.
   - **Инвентарь:** SVG-иконки вместо кружков, полные названия, стоимость содержимого, перетаскивание стеков и кнопки «Сложить всё» / «Забрать всё».

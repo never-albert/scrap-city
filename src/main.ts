@@ -4,6 +4,7 @@ const tg = (window as unknown as {
   Telegram?: {
     WebApp?: {
       initData?: string;
+      initDataUnsafe?: { user?: { id?: number; username?: string; first_name?: string; last_name?: string } };
       ready?: () => void;
       expand?: () => void;
       close?: () => void;
@@ -898,7 +899,7 @@ const CITY_EVENTS: Record<CityEventKey, { title: string; hud: string; desc: stri
 const EVENT_KEYS = Object.keys(CITY_EVENTS) as CityEventKey[];
 const BUYER_POS = { x: 844, y: 608 };
 
-const LOCKED_MODALS = new Set(['lockpick', 'case', 'menu', 'door', 'saveIO', 'donate']);
+const LOCKED_MODALS = new Set(['lockpick', 'case', 'menu', 'door', 'saveIO', 'donate', 'leaderboard']);
 const GRID_CELL = 400;
 
 type InvKey = MetalKey | 'cases' | 'lockpicks';
@@ -976,6 +977,8 @@ interface State {
   achSynced: boolean;
   daily: DailyState;
   tutorialDone: boolean;
+  playerId: string;
+  playerName: string;
 }
 
 function defaultState(): State {
@@ -993,6 +996,8 @@ function defaultState(): State {
     achSynced: false,
     daily: { last: '', streak: 0 },
     tutorialDone: false,
+    playerId: '',
+    playerName: '',
   };
 }
 
@@ -1133,6 +1138,8 @@ function loadAndSanitizeState(overrideRaw?: unknown): { state: State; repaired: 
     base.antialias = bool('antialias', true);
     base.ecoMode = bool('ecoMode', false);
     base.tutorialDone = bool('tutorialDone', true);
+    base.playerId = typeof o.playerId === 'string' ? o.playerId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) : '';
+    base.playerName = typeof o.playerName === 'string' ? o.playerName.replace(/[\r\n\t<>]/g, '').trim().slice(0, 24) : '';
     base.level = num('level', 1, 10000, 1, true);
     base.xp = num('xp', 0, 1e9, 0);
     while (base.xp >= 20 + (base.level - 1) * 10 && base.level < 10000) {
@@ -2302,6 +2309,19 @@ function injectUiStyles() {
       .set-btn{background:#1565c0;color:#fff;border:0;border-radius:5px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;min-width:96px}
       .set-btn.on{background:#2e7d32}.set-btn.off{background:#455a64}.set-btn.warn{background:#c62828}.set-btn.teal{background:#00695c}
       .set-vol{display:flex;align-items:center;gap:8px}
+      .lb-me{background:#242f38;border:1px solid #37474f;border-radius:8px;padding:10px 12px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
+      .lb-me-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;font-weight:700}
+      .lb-nick{display:flex;gap:6px;align-items:center}
+      .lb-nick input{flex:1;min-width:0;background:#161e25;color:#fff;border:1px solid #455a64;border-radius:6px;padding:6px 9px;font:inherit;font-size:13px;outline:none}
+      .lb-nick input:focus{border-color:#69f0ae}
+      .lb-list{display:flex;flex-direction:column;gap:5px;max-height:52vh;overflow-y:auto;margin-bottom:12px;padding-right:2px}
+      .lb-row{display:flex;align-items:center;gap:10px;background:#242f38;border:1px solid #2e3b48;border-radius:7px;padding:8px 10px;font-size:13px}
+      .lb-row.me{border-color:#69f0ae;background:#1d332c}
+      .lb-rank{min-width:30px;text-align:center;font-weight:800;font-size:14px;color:#b0bec5}
+      .lb-row.r1 .lb-rank{color:#ffd54f}.lb-row.r2 .lb-rank{color:#cfd8dc}.lb-row.r3 .lb-rank{color:#ffab70}
+      .lb-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:#eceff1}
+      .lb-lvl{font-size:11px;color:#90a4ae;background:#182128;border-radius:4px;padding:2px 6px;flex-shrink:0}
+      .lb-money{font-weight:800;color:#69f0ae;white-space:nowrap;flex-shrink:0}
       .set-vol input[type=range]{width:130px;accent-color:#fdd835;cursor:pointer}
       .set-vol button{background:#ef6c00;color:#fff;border:0;border-radius:4px;width:30px;height:30px;font-size:18px;font-weight:700;cursor:pointer}`;
   document.head.appendChild(css);
@@ -2949,8 +2969,8 @@ class Main extends Phaser.Scene {
       return;
     }
     this.resetting = true;
-    const { volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode } = state;
-    const resetJson = JSON.stringify({ volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode, tutorialDone: true, lastSeen: Date.now() });
+    const { volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode, playerId, playerName } = state;
+    const resetJson = JSON.stringify({ volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode, playerId, playerName, tutorialDone: true, lastSeen: Date.now() });
     if (isTgMiniApp) {
       cloudPush(resetJson, true, () => window.location.reload());
       return;
@@ -3453,6 +3473,7 @@ class Main extends Phaser.Scene {
     else if (kind === 'parkKiosk') this.renderParkKiosk();
     else if (kind === 'bench') this.renderBench();
     else if (kind === 'ach') this.renderAchievements();
+    else if (kind === 'leaderboard') this.renderLeaderboard();
     else if (kind === 'daily') this.renderDaily();
     else if (kind === 'donate') this.renderDonate();
     else if (kind === 'saveIO') { if (isTgMiniApp) return; this.input.keyboard?.disableGlobalCapture(); this.renderSaveIO(); }
@@ -3601,6 +3622,9 @@ class Main extends Phaser.Scene {
     });
     mkItem(`ДОСТИЖЕНИЯ (${state.ach.length}/${ACHIEVEMENTS.length})`, () => {
       this.openModal('ach');
+    });
+    mkItem('ТОП ИГРОКОВ', () => {
+      this.openModal('leaderboard');
     });
     mkItem('ДОНАТ ⭐', () => {
       this.openModal('donate');
@@ -5446,6 +5470,136 @@ class Main extends Phaser.Scene {
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
   }
 
+  // ---------- Топ игроков (глобальный рейтинг на Netlify) ----------
+  lastLbSyncAt = 0;
+
+  getPlayerIdentity() {
+    if (isTgMiniApp && tg?.initData) {
+      const u = tg.initDataUnsafe?.user;
+      const id = u?.id ? `tg_${u.id}` : '';
+      const name = u?.username
+        ? `@${u.username}`
+        : `${u?.first_name || ''} ${u?.last_name || ''}`.trim() || 'Игрок Telegram';
+      return { id, name, initData: tg.initData };
+    }
+    if (!state.playerId) {
+      state.playerId = `brw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      saveState();
+    }
+    const name = state.playerName.trim() || `Игрок ${state.playerId.slice(-4)}`;
+    return { id: state.playerId, name, initData: '' };
+  }
+
+  async syncLeaderboard(force = false): Promise<{
+    top: { rank: number; id: string; name: string; money: number; level: number }[];
+    me: { rank: number; id: string; name: string; money: number; level: number } | null;
+    total: number;
+  } | null> {
+    const now = Date.now();
+    if (!force && now - this.lastLbSyncAt < 60000) return null;
+    this.lastLbSyncAt = now;
+    const ident = this.getPlayerIdentity();
+    try {
+      const res = await fetch('https://scrap-city-game.netlify.app/.netlify/functions/leaderboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: ident.id,
+          name: ident.name,
+          initData: ident.initData,
+          money: Math.floor(state.money),
+          level: state.level,
+        }),
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  }
+
+  renderLeaderboard() {
+    this.input.keyboard?.disableGlobalCapture();
+    const win = this.panel('Топ игроков');
+    win.style.width = 'min(480px,94vw)';
+    const ident = this.getPlayerIdentity();
+    const fmtMoney = (n: number) => `$${Math.floor(n).toLocaleString('ru-RU')}`;
+
+    const meBox = win.appendChild(document.createElement('div'));
+    meBox.className = 'lb-me';
+    const meTop = meBox.appendChild(document.createElement('div'));
+    meTop.className = 'lb-me-top';
+    const meLeft = meTop.appendChild(document.createElement('span'));
+    meLeft.textContent = `Вы: ${ident.name}`;
+    const meRight = meTop.appendChild(document.createElement('span'));
+    meRight.style.color = '#69f0ae';
+    meRight.textContent = fmtMoney(state.money);
+
+    if (!isTgMiniApp) {
+      const nickRow = meBox.appendChild(document.createElement('div'));
+      nickRow.className = 'lb-nick';
+      const inp = nickRow.appendChild(document.createElement('input'));
+      inp.type = 'text';
+      inp.maxLength = 24;
+      inp.placeholder = 'Ваш никнейм в топе';
+      inp.value = state.playerName;
+      const saveNick = this.btn(nickRow, 'Сохранить', () => {
+        const clean = inp.value.replace(/[\r\n\t<>]/g, '').trim().slice(0, 24);
+        if (clean.length < 2) { this.showToast('Введите никнейм (от 2 символов)'); return; }
+        state.playerName = clean;
+        this.save();
+        audio.buy();
+        this.renderLeaderboard();
+      }, '#2e7d32');
+      saveNick.style.padding = '6px 12px';
+      saveNick.style.fontSize = '13px';
+    }
+
+    const listEl = win.appendChild(document.createElement('div'));
+    listEl.className = 'lb-list';
+    listEl.innerHTML = '<div style="text-align:center;padding:18px;color:#90a4ae">Загрузка рейтинга...</div>';
+
+    const actions = win.appendChild(document.createElement('div'));
+    actions.style.cssText = 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap';
+    this.btn(actions, 'Обновить', () => this.renderLeaderboard(), '#1565c0');
+    this.btn(actions, 'Закрыть', () => this.closeInventory(), '#c62828');
+
+    void this.syncLeaderboard(true).then(data => {
+      if (!this.invOpen || this.modal !== 'leaderboard') return;
+      listEl.replaceChildren();
+      if (!data || !Array.isArray(data.top)) {
+        listEl.innerHTML = '<div style="text-align:center;padding:18px;color:#ef9a9a">Не удалось загрузить рейтинг. Попробуйте позже.</div>';
+        return;
+      }
+      if (data.me) {
+        meLeft.textContent = `#${data.me.rank} • ${data.me.name} (из ${data.total})`;
+        meRight.textContent = fmtMoney(data.me.money);
+      }
+      if (!data.top.length) {
+        listEl.innerHTML = '<div style="text-align:center;padding:18px;color:#90a4ae">Рейтинг пока пуст — вы первый!</div>';
+        return;
+      }
+      data.top.forEach(entry => {
+        const row = listEl.appendChild(document.createElement('div'));
+        const isMe = Boolean(data.me && entry.id === data.me.id) || (Boolean(ident.id) && entry.id === ident.id);
+        row.className = `lb-row${entry.rank <= 3 ? ` r${entry.rank}` : ''}${isMe ? ' me' : ''}`;
+        const medal = entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : entry.rank === 3 ? '🥉' : `#${entry.rank}`;
+        const rk = row.appendChild(document.createElement('span'));
+        rk.className = 'lb-rank';
+        rk.textContent = medal;
+        const nm = row.appendChild(document.createElement('span'));
+        nm.className = 'lb-name';
+        nm.textContent = entry.name;
+        const lv = row.appendChild(document.createElement('span'));
+        lv.className = 'lb-lvl';
+        lv.textContent = `Ур. ${entry.level}`;
+        const mn = row.appendChild(document.createElement('span'));
+        mn.className = 'lb-money';
+        mn.textContent = fmtMoney(entry.money);
+      });
+    });
+  }
+
   renderAchievements() {
     const win = this.panel(`Достижения (${state.ach.length}/${ACHIEVEMENTS.length})`);
     win.style.width = 'min(480px,94vw)';
@@ -5759,6 +5913,9 @@ class Main extends Phaser.Scene {
     });
     mk(`ДОСТИЖЕНИЯ (${state.ach.length}/${ACHIEVEMENTS.length})`, () => {
       this.openModal('ach');
+    });
+    mk('ТОП ИГРОКОВ', () => {
+      this.openModal('leaderboard');
     });
     mk('ВЫЙТИ В МЕНЮ', () => {
       this.save();
@@ -7286,6 +7443,7 @@ class Main extends Phaser.Scene {
     } else if (ok) {
       this.saveErrorShown = false;
     }
+    if (state.money > 0 || state.level > 1) void this.syncLeaderboard(false);
   }
 
   update(_: number, dt: number) {
