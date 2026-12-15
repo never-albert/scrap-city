@@ -10,6 +10,10 @@ import {
   fbSaveCloudSaveNow,
   fbScheduleCloudSave,
   fbErrorText,
+  fbPushPresence,
+  fbRemovePresence,
+  fbSubscribePresence,
+  type PresenceData,
 } from './firebase';
 
 const tg = (window as unknown as {
@@ -3014,6 +3018,24 @@ class Main extends Phaser.Scene {
   treeHpBg?: Phaser.GameObjects.Rectangle;
   treeHpFill?: Phaser.GameObjects.Rectangle;
   treeHpTimer?: Phaser.Time.TimerEvent;
+  remotePlayers = new Map<string, {
+    sprite: Phaser.GameObjects.Sprite;
+    label: Phaser.GameObjects.Text;
+    dot: Phaser.GameObjects.Arc;
+    tx: number;
+    ty: number;
+    place: 'city' | 'forest';
+    dir: HeroDir;
+    updatedAt: number;
+    name: string;
+    level: number;
+  }>();
+  presenceUnsub?: () => void;
+  presenceLastSentAt = 0;
+  presenceLastX = -9999;
+  presenceLastY = -9999;
+  presenceLastPlace = '';
+  onlineCount = 1;
 
   bagWeight() {
     return KEYS.reduce((s, k) => s + this.bag[k], 0);
@@ -3086,6 +3108,14 @@ class Main extends Phaser.Scene {
     this.treeHpBg = undefined;
     this.treeHpFill = undefined;
     this.treeHpTimer = undefined;
+    this.presenceUnsub?.();
+    this.presenceUnsub = undefined;
+    this.remotePlayers.clear();
+    this.presenceLastSentAt = 0;
+    this.presenceLastX = -9999;
+    this.presenceLastY = -9999;
+    this.presenceLastPlace = '';
+    this.onlineCount = 1;
     this.hotbarPrevCounts = [];
     this.place = 'city';
     this.skipStartMenu = Boolean(data?.fromTutorial);
@@ -3151,6 +3181,8 @@ class Main extends Phaser.Scene {
         }
       });
       window.addEventListener('pagehide', () => {
+        const myId = this.getPlayerIdentity().id;
+        if (myId) fbRemovePresence(myId);
         if (!this.resetting) { this.checkAchievements(); saveState(true); }
       });
     }
@@ -3203,9 +3235,14 @@ class Main extends Phaser.Scene {
       if (this.dockEl) this.dockEl.style.display = 'none';
       if (this.fullEl) this.fullEl.style.display = 'none';
       if (this.hammerEl) this.hammerEl.style.display = 'none';
+      this.presenceUnsub?.();
+      this.presenceUnsub = undefined;
+      const myId = this.getPlayerIdentity().id;
+      if (myId) fbRemovePresence(myId);
     });
     this.buildExtras();
     this.buildForest();
+    this.initMultiplayer();
     this.layoutUI();
     this.time.addEvent({ delay: 600, loop: true, callback: () => {
       if (this.place !== 'city') return;
@@ -3436,7 +3473,7 @@ class Main extends Phaser.Scene {
       const axe = AXES[state.axeLevel];
       const readyCnt = state.bowBenches.filter(b => b.ready).length;
       const busyCnt = state.bowBenches.filter(b => !b.ready && b.remainingMs > 0).length;
-      const snap = `F|${Math.floor(state.money)}|${state.wood}|${state.bows}|${state.axeLevel}|${readyCnt}|${busyCnt}`;
+      const snap = `F|${Math.floor(state.money)}|${state.wood}|${state.bows}|${state.axeLevel}|${readyCnt}|${busyCnt}|${this.onlineCount}`;
       if (snap !== this.lastHudSnap) {
         this.lastHudSnap = snap;
         this.hudBar.innerHTML =
@@ -3444,7 +3481,8 @@ class Main extends Phaser.Scene {
           `<span class="hud-pill hud-wood" style="color:#d7a97b;border-color:#6d4c41">${invSlotIcon('wood', 14)}${state.wood}</span>` +
           `<span class="hud-pill hud-bows" style="color:#ffd54f;border-color:#9e7818">${invSlotIcon('bows', 14)}${state.bows}</span>` +
           `<span class="hud-pill" style="color:${axe.color}">${uiIcon('axe', 14, axe.color)}${axe.name}</span>` +
-          (readyCnt > 0 ? `<span class="hud-pill" style="background:#1b5e20;border-color:#66bb6a;color:#fff">${invSlotIcon('bows', 13)}Готово: ${readyCnt}</span>` : busyCnt > 0 ? `<span class="hud-pill rate">${uiIcon('bench', 13)}В работе: ${busyCnt}</span>` : '');
+          (readyCnt > 0 ? `<span class="hud-pill" style="background:#1b5e20;border-color:#66bb6a;color:#fff">${invSlotIcon('bows', 13)}Готово: ${readyCnt}</span>` : busyCnt > 0 ? `<span class="hud-pill rate">${uiIcon('bench', 13)}В работе: ${busyCnt}</span>` : '') +
+          `<span class="hud-pill" style="color:#80deea;border-color:#26a69a"><i style="width:7px;height:7px;border-radius:50%;background:#69f0ae;display:inline-block"></i>Онлайн: ${this.onlineCount}</span>`;
       }
       return;
     }
@@ -3454,7 +3492,7 @@ class Main extends Phaser.Scene {
     const barCol = pct >= 100 ? '#ff5252' : pct >= 75 ? '#ffca28' : '#69f0ae';
     const evSec = this.activeEvent ? Math.ceil(this.eventMs / 1000) : 0;
     const enSec = state.energyMs > 0 ? Math.ceil(state.energyMs / 1000) : 0;
-    const snap = `C|${Math.floor(state.money)}|${workerRate().toFixed(1)}|${bw}/${state.capacity}|${KEYS.map(k => this.bag[k]).join(',')}|${this.activeEvent ?? ''}:${evSec}|${enSec}`;
+    const snap = `C|${Math.floor(state.money)}|${workerRate().toFixed(1)}|${bw}/${state.capacity}|${KEYS.map(k => this.bag[k]).join(',')}|${this.activeEvent ?? ''}:${evSec}|${enSec}|${this.onlineCount}`;
     if (snap !== this.lastHudSnap) {
       this.lastHudSnap = snap;
       const enPct = enSec > 0 ? Math.min(100, Math.round((state.energyMs / ENERGY_DURATION_MS) * 100)) : 0;
@@ -3464,6 +3502,7 @@ class Main extends Phaser.Scene {
         `<span class="hud-pill money">${uiIcon('coins', 15)}${fmtUsd(state.money)}</span>` +
         `<span class="hud-pill rate">+$${workerRate().toFixed(1)}/с</span>` +
         `<span class="hud-bag">${uiIcon('bag', 14)}${bw}/${state.capacity} кг<span class="hud-bag-bar"><i style="width:${pct}%;background:${barCol}"></i></span></span>` +
+        `<span class="hud-pill" style="color:#80deea;border-color:#26a69a"><i style="width:7px;height:7px;border-radius:50%;background:#69f0ae;display:inline-block"></i>Онлайн: ${this.onlineCount}</span>` +
         (enSec > 0 ? `<span class="hud-buff en"><span class="hud-buff-row">${uiIcon('bolt', 12)}${enSec}с</span><span class="hud-buff-bar"><i style="width:${enPct}%;background:#ffa726"></i></span></span>` : '') +
         (this.activeEvent ? `<span class="hud-buff ev"><span class="hud-buff-row">${uiIcon(evIco, 12)}${CITY_EVENTS[this.activeEvent].hud} ${evSec}с</span><span class="hud-buff-bar"><i style="width:${evPct}%;background:#b388ff"></i></span></span>` : '') +
         `<div class="hud-metals">${KEYS.map(k => `<span class="hud-m">${invSlotIcon(k, 13)}${this.bag[k]}</span>`).join('')}</div>`;
@@ -5988,6 +6027,140 @@ class Main extends Phaser.Scene {
     }
 
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
+  }
+
+  // ---------- Базовый мультиплеер (другие игроки на карте) ----------
+  initMultiplayer() {
+    this.presenceUnsub?.();
+    const mySafeId = () => this.getPlayerIdentity().id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+    this.presenceUnsub = fbSubscribePresence((players: PresenceData[]) => {
+      if (!this.scene.isActive() || !this.hero) return;
+      const mine = mySafeId();
+      const now = Date.now();
+      const seen = new Set<string>();
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        if (!p.id || p.id === mine) continue;
+        if (now - p.updatedAt > 28000) continue;
+        seen.add(p.id);
+        const existing = this.remotePlayers.get(p.id);
+        if (existing) {
+          if (existing.place !== p.place || Math.hypot(p.x - existing.sprite.x, p.y - existing.sprite.y) > 520) {
+            existing.sprite.setPosition(p.x, p.y);
+          }
+          existing.tx = p.x;
+          existing.ty = p.y;
+          existing.place = p.place;
+          existing.dir = p.dir;
+          existing.updatedAt = p.updatedAt;
+          if (existing.name !== p.name || existing.level !== p.level) {
+            existing.name = p.name;
+            existing.level = p.level;
+            existing.label.setText(`${p.name} · Ур.${p.level}`);
+          }
+        } else {
+          const sprite = this.add.sprite(p.x, p.y, 'hero-sheet', 0).setDepth(4.9).setAlpha(0.95);
+          const label = this.add.text(p.x, p.y - 26, `${p.name} · Ур.${p.level}`, {
+            fontSize: '11px', fontStyle: 'bold', color: '#80deea',
+            stroke: '#10161c', strokeThickness: 3,
+          }).setOrigin(0.5, 1).setDepth(5.2);
+          const dot = this.add.circle(0, 0, 2.5, 0x64ffda).setStrokeStyle(1, 0x10161c).setScrollFactor(0).setDepth(109.8).setVisible(false);
+          this.remotePlayers.set(p.id, {
+            sprite, label, dot, tx: p.x, ty: p.y, place: p.place, dir: p.dir,
+            updatedAt: p.updatedAt, name: p.name, level: p.level,
+          });
+        }
+      }
+      this.remotePlayers.forEach((rp, id) => {
+        if (!seen.has(id)) {
+          rp.sprite.destroy();
+          rp.label.destroy();
+          rp.dot.destroy();
+          this.remotePlayers.delete(id);
+        }
+      });
+    });
+  }
+
+  syncPresence() {
+    const now = Date.now();
+    const ident = this.getPlayerIdentity();
+    if (!ident.id) return;
+    const place = this.place;
+    const inPublic = !this.menuOpen && (place === 'city' || place === 'forest');
+    if (!inPublic) {
+      if (this.presenceLastPlace === 'city' || this.presenceLastPlace === 'forest') {
+        this.presenceLastPlace = place;
+        fbRemovePresence(ident.id);
+      }
+      return;
+    }
+    const moved = Math.hypot(this.hero.x - this.presenceLastX, this.hero.y - this.presenceLastY) > 10;
+    const changedPlace = this.presenceLastPlace !== place;
+    const elapsed = now - this.presenceLastSentAt;
+    if (changedPlace || (moved && elapsed >= 1500) || elapsed >= 11000) {
+      this.presenceLastSentAt = now;
+      this.presenceLastX = this.hero.x;
+      this.presenceLastY = this.hero.y;
+      this.presenceLastPlace = place;
+      fbPushPresence({
+        id: ident.id,
+        name: ident.name,
+        x: this.hero.x,
+        y: this.hero.y,
+        place,
+        dir: this.heroDir,
+        level: state.level,
+        updatedAt: now,
+      });
+    }
+  }
+
+  updateRemotePlayers(dt: number) {
+    const now = Date.now();
+    const lerp = 1 - Math.exp(-8 * dt / 1000);
+    const { x: mx, y: my, sx, sy } = this.miniBounds;
+    const showMini = (this.place === 'city' || this.place === 'forest') && !this.menuOpen && !this.settingsOpen && !this.pauseOpen;
+    let activeOthers = 0;
+
+    this.remotePlayers.forEach((rp, id) => {
+      if (now - rp.updatedAt > 28000) {
+        rp.sprite.destroy();
+        rp.label.destroy();
+        rp.dot.destroy();
+        this.remotePlayers.delete(id);
+        return;
+      }
+      activeOthers++;
+      const samePlace = !this.menuOpen && rp.place === this.place;
+      rp.sprite.setVisible(samePlace);
+      rp.label.setVisible(samePlace);
+      if (!samePlace) {
+        rp.dot.setVisible(false);
+        return;
+      }
+      const dx = rp.tx - rp.sprite.x;
+      const dy = rp.ty - rp.sprite.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1.5) {
+        rp.sprite.x += dx * lerp;
+        rp.sprite.y += dy * lerp;
+        rp.dir = stepHeroAnim(rp.sprite, rp.dir, dx, dy);
+      } else {
+        rp.sprite.x = rp.tx;
+        rp.sprite.y = rp.ty;
+        stepHeroAnim(rp.sprite, rp.dir, 0, 0);
+      }
+      rp.label.setPosition(Math.round(rp.sprite.x), Math.round(rp.sprite.y - 24));
+      if (showMini && sx > 0 && sy > 0) {
+        const px = this.place === 'forest' ? rp.sprite.x - FOREST.x : rp.sprite.x;
+        const py = this.place === 'forest' ? rp.sprite.y - FOREST.y : rp.sprite.y;
+        rp.dot.setPosition(mx + px * sx, my + py * sy).setVisible(true);
+      } else {
+        rp.dot.setVisible(false);
+      }
+    });
+    this.onlineCount = 1 + activeOthers;
   }
 
   // ---------- Геймфил ----------
@@ -9476,6 +9649,8 @@ class Main extends Phaser.Scene {
       if (this.place === 'forest') this.updateForest(safeDt);
     }
     if (!this.caseSpinning) this.updateFullSignal();
+    this.syncPresence();
+    this.updateRemotePlayers(safeDt);
     this.drawLevel();
     this.updateHotbar();
     this.flushHudPops();

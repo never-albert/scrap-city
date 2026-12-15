@@ -13,6 +13,9 @@ import {
   doc,
   getDoc,
   setDoc,
+  deleteDoc,
+  collection,
+  onSnapshot,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -147,5 +150,69 @@ export function fbScheduleCloudSave(stateObj: unknown, force = false): void {
     run();
   } else if (!fbPushTimer) {
     fbPushTimer = window.setTimeout(run, 4000);
+  }
+}
+
+// ---------- Базовый мультиплеер (presence на карте через Firestore) ----------
+export interface PresenceData {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  place: 'city' | 'forest';
+  dir: 'down' | 'up' | 'left' | 'right';
+  level: number;
+  updatedAt: number;
+}
+
+export function fbPushPresence(data: PresenceData): void {
+  const safeId = data.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+  if (!safeId) return;
+  void setDoc(doc(fbDb, 'presence', safeId), {
+    id: safeId,
+    name: String(data.name || 'Игрок').slice(0, 24),
+    x: Math.round(data.x),
+    y: Math.round(data.y),
+    place: data.place,
+    dir: data.dir,
+    level: Math.max(1, Math.floor(data.level || 1)),
+    updatedAt: Date.now(),
+  }).catch(() => { /* offline or rules not ready */ });
+}
+
+export function fbRemovePresence(id: string): void {
+  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+  if (!safeId) return;
+  void deleteDoc(doc(fbDb, 'presence', safeId)).catch(() => { /* ignore */ });
+}
+
+export function fbSubscribePresence(onChange: (players: PresenceData[]) => void): () => void {
+  try {
+    return onSnapshot(
+      collection(fbDb, 'presence'),
+      snap => {
+        const list: PresenceData[] = [];
+        snap.forEach(d => {
+          const v = d.data();
+          if (!v || typeof v.x !== 'number' || typeof v.y !== 'number') return;
+          if (v.place !== 'city' && v.place !== 'forest') return;
+          const dir = (v.dir === 'up' || v.dir === 'left' || v.dir === 'right') ? v.dir : 'down';
+          list.push({
+            id: typeof v.id === 'string' ? v.id : d.id,
+            name: typeof v.name === 'string' ? v.name : 'Игрок',
+            x: v.x,
+            y: v.y,
+            place: v.place,
+            dir,
+            level: typeof v.level === 'number' ? v.level : 1,
+            updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0,
+          });
+        });
+        onChange(list);
+      },
+      () => { /* rules not configured or offline */ },
+    );
+  } catch {
+    return () => {};
   }
 }
