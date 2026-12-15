@@ -28,6 +28,12 @@ const tg = (window as unknown as {
 
 const isTgMiniApp = Boolean(tg?.initData && tg?.CloudStorage?.getItems && tg?.CloudStorage?.setItem);
 
+const ADMIN_USERNAME = 'zhdanovalbert';
+function isAdminUser(): boolean {
+  const uname = tg?.initDataUnsafe?.user?.username;
+  return typeof uname === 'string' && uname.trim().replace(/^@/, '').toLowerCase() === ADMIN_USERNAME;
+}
+
 const envTag = document.createElement('div');
 envTag.textContent = isTgMiniApp ? 'TG' : 'BRW';
 envTag.style.cssText = 'position:fixed;left:6px;bottom:4px;z-index:99;font:10px/1 monospace;color:#fff;opacity:.32;pointer-events:none;user-select:none;text-shadow:0 1px 2px #000';
@@ -912,7 +918,7 @@ const CITY_EVENTS: Record<CityEventKey, { title: string; hud: string; desc: stri
 const EVENT_KEYS = Object.keys(CITY_EVENTS) as CityEventKey[];
 const BUYER_POS = { x: 844, y: 608 };
 
-const LOCKED_MODALS = new Set(['lockpick', 'case', 'menu', 'door', 'saveIO', 'donate', 'leaderboard']);
+const LOCKED_MODALS = new Set(['lockpick', 'case', 'menu', 'door', 'saveIO', 'donate', 'leaderboard', 'admin']);
 const GRID_CELL = 400;
 
 type InvKey = MetalKey | 'cases' | 'lockpicks';
@@ -3683,6 +3689,7 @@ class Main extends Phaser.Scene {
     else if (kind === 'forestShop') this.renderForestShop();
     else if (kind === 'daily') this.renderDaily();
     else if (kind === 'donate') this.renderDonate();
+    else if (kind === 'admin') { if (!isAdminUser()) { this.closeInventory(); return; } this.input.keyboard?.disableGlobalCapture(); this.renderAdmin(); }
     else if (kind === 'saveIO') { if (isTgMiniApp) return; this.input.keyboard?.disableGlobalCapture(); this.renderSaveIO(); }
     this.treeEl.style.display = 'flex';
   }
@@ -3841,6 +3848,11 @@ class Main extends Phaser.Scene {
       this.hideMenu();
       this.openSettings();
     });
+    if (isAdminUser()) {
+      mkItem('АДМИН-ПАНЕЛЬ', () => {
+        this.openModal('admin');
+      });
+    }
     mkItem('ВЫЙТИ', () => {
       this.save();
       if (tg?.close) { tg.close(); return; }
@@ -6134,6 +6146,71 @@ class Main extends Phaser.Scene {
     this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
   }
 
+  // ---------- Админ-панель (только @ZhdanovAlbert) ----------
+  renderAdmin() {
+    if (!isAdminUser()) { this.closeInventory(); return; }
+    const win = this.panel('Админ-панель');
+    win.style.width = 'min(380px, 92vw)';
+
+    const sub = win.appendChild(document.createElement('p'));
+    sub.style.cssText = 'color:#90a4ae;font-size:12px;margin:0 0 8px';
+    sub.textContent = `Аккаунт: @${tg?.initDataUnsafe?.user?.username || 'ZhdanovAlbert'}`;
+
+    const cur = win.appendChild(document.createElement('p'));
+    cur.style.cssText = 'color:#ffd54f;font-size:16px;font-weight:700;margin:0 0 12px';
+    cur.textContent = `Текущий баланс: $${Math.floor(state.money).toLocaleString('ru-RU')}`;
+
+    const lbl = win.appendChild(document.createElement('div'));
+    lbl.style.cssText = 'color:#cfd8dc;font-size:13px;margin-bottom:6px;text-align:left';
+    lbl.textContent = 'Установить баланс (SET):';
+
+    const row = win.appendChild(document.createElement('div'));
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:14px';
+
+    const input = row.appendChild(document.createElement('input'));
+    input.type = 'number';
+    input.min = '0';
+    input.step = '1';
+    input.inputMode = 'numeric';
+    input.value = String(Math.floor(state.money));
+    input.placeholder = 'Сумма в $';
+    input.style.cssText = 'flex:1;min-width:0;padding:8px 10px;background:#1c252b;color:#fff;border:2px solid #546e7a;border-radius:8px;font:inherit;font-size:15px';
+
+    const applyMoney = () => {
+      const raw = input.value.trim();
+      const val = Number(raw);
+      if (raw === '' || !Number.isFinite(val) || val < 0) {
+        this.showToast('Введите корректное число ≥ 0');
+        haptics.notify('error');
+        return;
+      }
+      state.money = Math.floor(val);
+      this.save();
+      this.syncLeaderboard(true);
+      this.updateHtmlHud();
+      if (this.menuEl && this.menuOpen) {
+        const meta = this.menuEl.querySelector('.menu-meta');
+        if (meta) meta.innerHTML = `Ур. ${state.level} • $${Math.floor(state.money)}<br>Бригада: ${state.workers} чел.`;
+      }
+      this.popHud('.hud-pill.money');
+      haptics.notify('success');
+      this.showToast(`Баланс установлен: $${Math.floor(state.money).toLocaleString('ru-RU')}`);
+      this.renderAdmin();
+    };
+
+    input.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyMoney();
+      }
+    };
+
+    const setBtn = this.btn(row, 'Установить', applyMoney, '#2e7d32');
+    setBtn.style.margin = '0';
+
+    this.btn(win, 'Закрыть', () => this.closeInventory(), '#c62828');
+  }
+
   // ---------- Топ игроков (глобальный рейтинг на Netlify) ----------
   lastLbSyncAt = 0;
 
@@ -6581,6 +6658,11 @@ class Main extends Phaser.Scene {
     mk('ТОП ИГРОКОВ', () => {
       this.openModal('leaderboard');
     });
+    if (isAdminUser()) {
+      mk('АДМИН-ПАНЕЛЬ', () => {
+        this.openModal('admin');
+      });
+    }
     mk('ВЫЙТИ В МЕНЮ', () => {
       this.save();
       this.pauseOpen = false;
