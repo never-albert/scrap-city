@@ -1235,16 +1235,25 @@ interface Stats {
   cases: number;
   heavy: number;
   rare: number;
+  treesChopped: number;
+  woodCollected: number;
+  bowsCrafted: number;
+  bowsSold: number;
 }
 interface DailyState { last: string; streak: number }
 
-const emptyStats = (): Stats => ({ kg: 0, sold: 0, garages: 0, nightGarages: 0, owner: 0, cases: 0, heavy: 0, rare: 0 });
+const emptyStats = (): Stats => ({
+  kg: 0, sold: 0, garages: 0, nightGarages: 0, owner: 0, cases: 0, heavy: 0, rare: 0,
+  treesChopped: 0, woodCollected: 0, bowsCrafted: 0, bowsSold: 0,
+});
 const STAT_KEYS = Object.keys(emptyStats()) as (keyof Stats)[];
 const KNOWN_ACH_IDS = new Set([
   'kg_100', 'kg_1000', 'kg_10000', 'sold_1000', 'sold_20000',
   'gar_1', 'gar_10', 'gar_50', 'night_5', 'owner_3',
   'crew_5', 'crew_20', 'bag_30', 'bag_60', 'lvl_10', 'lvl_25',
   'cases_10', 'heavy_5', 'rare_1', 'speed_max', 'daily_7',
+  'forest_unlock', 'trees_10', 'trees_100', 'wood_250',
+  'bow_1', 'bow_25', 'bow_sell_50', 'bow_benches_max', 'axe_carbon',
 ]);
 
 interface State {
@@ -1773,6 +1782,15 @@ const ACHIEVEMENTS: Achievement[] = [
   { id: 'rare_1', title: 'Золотая жила', desc: 'Найти первое золото', goal: 1, progress: () => state.stats.rare },
   { id: 'speed_max', title: 'Быстрее ветра', desc: 'Прокачать ветку «Скорость» на максимум', goal: SPEED_SKILLS.length - 1, progress: () => state.moveSpeed },
   { id: 'daily_7', title: 'Неделя без прогулов', desc: 'Собрать серию из 7 ежедневных наград', goal: 7, progress: () => state.daily.streak },
+  { id: 'forest_unlock', title: 'Билет в лес', desc: 'Открыть второе производство — Лес и луки', goal: 1, progress: () => (state.bowUnlocked ? 1 : 0) },
+  { id: 'trees_10', title: 'Лесоруб', desc: 'Срубить 10 деревьев в лесу', goal: 10, progress: () => state.stats.treesChopped },
+  { id: 'trees_100', title: 'Повелитель тайги', desc: 'Срубить 100 деревьев в лесу', goal: 100, progress: () => state.stats.treesChopped },
+  { id: 'wood_250', title: 'Заготовитель', desc: 'Добыть 250 ед. древесины', goal: 250, progress: () => state.stats.woodCollected },
+  { id: 'bow_1', title: 'Первый лук', desc: 'Изготовить первый лук на лесном станке', goal: 1, progress: () => state.stats.bowsCrafted },
+  { id: 'bow_25', title: 'Мастер-лучник', desc: 'Изготовить 25 луков на станках', goal: 25, progress: () => state.stats.bowsCrafted },
+  { id: 'bow_sell_50', title: 'Оптовый поставщик', desc: 'Продать 50 луков в Лесной лавке', goal: 50, progress: () => state.stats.bowsSold },
+  { id: 'bow_benches_max', title: 'Лесная мануфактура', desc: 'Установить все 6 станков для луков', goal: BOW_BENCH_PRICES.length, progress: () => state.bowBenches.length },
+  { id: 'axe_carbon', title: 'Карбоновое лезвие', desc: 'Прокачать топор до Карбонового', goal: AXES.length - 1, progress: () => state.axeLevel },
 ];
 
 function localDateStr(offsetDays = 0): string {
@@ -5642,6 +5660,8 @@ class Main extends Phaser.Scene {
       t.respawnMs = TREE_RESPAWN_MS;
       t.img.setTexture('forestStump').setPosition(t.x, t.y + 18);
       state.wood += axe.wood;
+      state.stats.treesChopped++;
+      state.stats.woodCollected += axe.wood;
       this.floatText(t.x, t.y - 20, `+${axe.wood} Древесина`, '#d7a97b', true);
       this.popHud('.hud-wood');
       this.softShake(110, 0.0025);
@@ -5677,6 +5697,7 @@ class Main extends Phaser.Scene {
     if (b.ready) {
       b.ready = false;
       state.bows++;
+      state.stats.bowsCrafted++;
       audio.benchDone();
       haptics.notify('success');
       this.spawnBurst(obj.img.x, obj.img.y - 10, 0xffd54f, 12, 80);
@@ -5800,9 +5821,11 @@ class Main extends Phaser.Scene {
     const totalSell = state.bows * BOW_SELL_PRICE;
     const sellBtn = this.btn(sellWrap, state.bows > 0 ? `Продать ${state.bows} (${fmtUsd(totalSell)})` : 'Нет луков', () => {
       if (state.bows < 1) return;
-      const earned = state.bows * BOW_SELL_PRICE;
+      const soldCnt = state.bows;
+      const earned = soldCnt * BOW_SELL_PRICE;
       state.money += earned;
       state.stats.sold += earned;
+      state.stats.bowsSold += soldCnt;
       state.bows = 0;
       audio.sell(true);
       haptics.notify('success');
