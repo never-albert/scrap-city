@@ -57,9 +57,10 @@ const MAX_HEAVY = 3;
 // Второе производство: Лес и производство луков (высокоуровневая экономика)
 const BOW_UNLOCK_PRICE = 5_000_000;
 const BUS_CITY_POS = { x: 84, y: 850 };
-const FOREST = { x: 20000, y: 0, w: 1400, h: 1000 };
-const BUS_FOREST_POS = { x: FOREST.x + 120, y: FOREST.y + 500 };
-const FOREST_SHOP_POS = { x: FOREST.x + 410, y: FOREST.y + 220 };
+const FOREST = { x: 20000, y: 0, w: 4800, h: 3600 };
+const BUS_FOREST_POS = { x: FOREST.x + 140, y: FOREST.y + 1800 };
+const FOREST_SHOP_POS = { x: FOREST.x + 430, y: FOREST.y + 1500 };
+const FOREST_TREE_COUNT = 160;
 const BOW_CRAFT_MS = 60_000;
 const WOOD_PER_BOW = 3;
 const BOW_SELL_PRICE = 1_500_000;
@@ -79,9 +80,9 @@ interface BowBench { remainingMs: number; ready: boolean }
 const fmtUsd = (n: number) => `$${Math.floor(n).toLocaleString('ru-RU')}`;
 
 // размеры и сетка города: город (y: 0..1900), гаражи (восток), большой парк (юг, y: 1940..3100)
-const CITY_W = 3400, CITY_AREA_H = 1900, CITY_H = 3100, ROAD = 80;
-const VX = [200, 600, 1000, 1400, 1800, 2200, 2600, 3000];
-const HY = [150, 500, 850, 1200, 1550, 1900];
+const CITY_W = 4600, CITY_AREA_H = 2600, CITY_H = 3900, ROAD = 80;
+const VX = [200, 600, 1000, 1400, 1800, 2200, 2600, 3000, 3400, 3800, 4200];
+const HY = [150, 500, 850, 1200, 1550, 1900, 2250, 2600];
 const spans = (roads: number[], size: number): [number, number][] =>
   [0, ...roads.map(v => v + ROAD / 2)].map((a, i): [number, number] => [a, i < roads.length ? roads[i] - ROAD / 2 : size])
     .filter(([a, b]) => b > a);
@@ -1017,8 +1018,8 @@ const HEAVY_SPRITES: number[][][] = [
   ],
 ];
 
-// Большой парк на южном конце карты (1400x1120 — примерно 10x10 крупных квадратов)
-const PARK_RECT = { x: 1000, y: CITY_AREA_H + ROAD / 2, w: 1400, h: CITY_H - (CITY_AREA_H + ROAD / 2) - 40 };
+// Большой парк на южном конце карты (2200x1220)
+const PARK_RECT = { x: 1000, y: CITY_AREA_H + ROAD / 2, w: 2200, h: CITY_H - (CITY_AREA_H + ROAD / 2) - 40 };
 const PARK_POND = { x: PARK_RECT.x + PARK_RECT.w / 2, y: PARK_RECT.y + PARK_RECT.h / 2, rx: 140, ry: 95 };
 const PARK_KIOSK = { x: PARK_RECT.x + PARK_RECT.w - 130, y: PARK_RECT.y + 110 };
 const PARK_BINS = [
@@ -1039,8 +1040,9 @@ const FACTORY_RARE_MULT = 4;
 const FACTORY_HEAVY_CHANCE = 0.18;
 const FACTORY_FRIDGE_CHANCE = 1;
 
-// Гаражный кооператив в крайней восточной колонке (ci = 8, ri = 1..3)
-const GARAGE_COL = COLS[8];
+// Гаражный кооператив в крайней восточной колонке
+const GARAGE_COL_IDX = COLS.length - 1;
+const GARAGE_COL = COLS[GARAGE_COL_IDX];
 const GARAGES = [1, 2, 3].flatMap(ri => {
   const [y0, y1] = ROWS[ri];
   const cy = Math.round((y0 + y1) / 2);
@@ -3064,6 +3066,7 @@ class Main extends Phaser.Scene {
     this.bowBenchObjs = [];
     this.cityBusLabel = undefined;
     this.miniImg = undefined;
+    this.miniMode = '';
     this.miniNorth = undefined;
     this.miniBuyer = undefined;
     this.treeHpBg = undefined;
@@ -3412,7 +3415,7 @@ class Main extends Phaser.Scene {
     const narrow = w < 600;
     const compact = w < 420;
     const miniW = compact ? 104 : narrow ? 136 : 180;
-    this.hudBar.style.maxWidth = this.place === 'forest' ? `${Math.max(220, w - 24)}px` : `${Math.max(170, w - miniW - 28)}px`;
+    this.hudBar.style.maxWidth = `${Math.max(170, w - miniW - 28)}px`;
     if (this.shopToggleEl?.parentElement) this.shopToggleEl.parentElement.style.display = this.place === 'city' ? 'flex' : 'none';
 
     if (this.place === 'forest') {
@@ -3538,12 +3541,14 @@ class Main extends Phaser.Scene {
     }).setOrigin(0.5).setScrollFactor(0).setDepth(111).setVisible(false);
   }
 
+  miniMode = '';
   redrawMinimapBg() {
     if (!this.miniBg) return;
     const g = this.miniBg.clear();
     this.lastMiniKey = '';
-    this.miniImg?.setVisible(this.place === 'city');
-    if (this.place !== 'city') {
+    const isWorld = this.place === 'city' || this.place === 'forest';
+    this.miniImg?.setVisible(isWorld);
+    if (!isWorld) {
       this.miniHero?.setVisible(false);
       this.miniNorth?.setVisible(false);
       this.miniBuyer?.setVisible(false);
@@ -3552,35 +3557,58 @@ class Main extends Phaser.Scene {
     }
     const w = this.scale.width;
     const mw = w < 420 ? 104 : w < 600 ? 136 : 180;
-    const mh = Math.round(mw * (this.H / this.W));
+    const mapW = this.place === 'forest' ? FOREST.w : this.W;
+    const mapH = this.place === 'forest' ? FOREST.h : this.H;
+    const mh = Math.round(mw * (mapH / mapW));
     const x = 1, y = 1, left = w - mw - 10, top = 52;
-    const sx = mw / this.W, sy = mh / this.H;
+    const sx = mw / mapW, sy = mh / mapH;
     this.miniBounds = { x: left, y: top, mw, mh, sx, sy };
     this.miniHero.setVisible(true);
     this.miniNorth?.setPosition(left + mw / 2, top - 1).setVisible(true);
-    this.miniBuyer?.setPosition(left + BUYER_POS.x * sx, top + BUYER_POS.y * sy);
-    this.miniGar.forEach((r, i) => r.setPosition(left + GARAGES[i].x * sx, top + GARAGES[i].y * sy).setVisible(true));
+    if (this.place === 'city') {
+      this.miniBuyer?.setPosition(left + BUYER_POS.x * sx, top + BUYER_POS.y * sy);
+      this.miniGar.forEach((r, i) => r.setPosition(left + GARAGES[i].x * sx, top + GARAGES[i].y * sy).setVisible(true));
+    } else {
+      this.miniBuyer?.setVisible(false);
+      this.miniGar.forEach(r => r.setVisible(false));
+    }
     this.miniMask = -1;
-    if (this.miniImg && this.miniImg.width === mw + 2) {
+    const modeKey = `${this.place}:${mw}:${mh}`;
+    if (this.miniImg && this.miniMode === modeKey) {
       this.miniImg.setPosition(left - 1, top - 1).setVisible(true);
       return;
     }
+    this.miniMode = modeKey;
 
-    g.fillStyle(0x1b262c, 0.92).fillRect(x, y, mw, mh);
-    g.fillStyle(0x1d3b24, 0.9)
-      .fillRect(x, y + PARK_RECT.y * sy, PARK_RECT.x * sx, (this.H - PARK_RECT.y) * sy)
-      .fillRect(x + (PARK_RECT.x + PARK_RECT.w) * sx, y + PARK_RECT.y * sy, (this.W - PARK_RECT.x - PARK_RECT.w) * sx, (this.H - PARK_RECT.y) * sy);
-    g.fillStyle(0x455a64, 0.9);
-    VX.forEach(v => g.fillRect(x + (v - ROAD / 2) * sx, y, Math.max(2, ROAD * sx), (CITY_AREA_H + ROAD / 2) * sy));
-    HY.forEach(h => g.fillRect(x, y + (h - ROAD / 2) * sy, mw, Math.max(2, ROAD * sy)));
-    g.fillStyle(0x607d8b, 0.92).fillRect(x + FACTORY_RECT.x * sx, y + FACTORY_RECT.y * sy, FACTORY_RECT.w * sx, FACTORY_RECT.h * sy);
-    g.fillStyle(0x4caf50, 0.92).fillRect(x + PARK_RECT.x * sx, y + PARK_RECT.y * sy, PARK_RECT.w * sx, PARK_RECT.h * sy);
-    g.fillStyle(0x29b6f6, 0.9).fillEllipse(x + PARK_POND.x * sx, y + PARK_POND.y * sy, PARK_POND.rx * 2 * sx, PARK_POND.ry * 2 * sy);
-    g.fillStyle(0x00e676).fillRect(x + (DEPOT.x - 80) * sx, y + (DEPOT.y - 50) * sy, Math.max(6, 160 * sx), Math.max(5, 100 * sy));
-    g.fillStyle(0xe57373).fillCircle(x + HOUSE_DOOR.x * sx, y + HOUSE_DOOR.y * sy, 3.5);
-    g.fillStyle(0xff9800).fillCircle(x + KIOSK.x * sx, y + KIOSK.y * sy, 3);
-    g.fillStyle(0xfdd835).fillRect(x + (BUS_CITY_POS.x - 50) * sx, y + (BUS_CITY_POS.y - 25) * sy, Math.max(6, 100 * sx), Math.max(4, 50 * sy));
-    g.lineStyle(2, 0x4caf50, 0.9).strokeRect(x, y, mw, mh);
+    if (this.place === 'forest') {
+      g.fillStyle(0x1f3d24, 0.94).fillRect(x, y, mw, mh);
+      // Тропинки леса
+      g.fillStyle(0x73583c, 0.9);
+      g.fillRect(x + 40 * sx, y + 1766 * sy, (FOREST.w - 220) * sx, Math.max(2, 68 * sy));
+      g.fillRect(x + 380 * sx, y + 260 * sy, Math.max(2, 84 * sx), (FOREST.h - 520) * sy);
+      g.fillRect(x + 2400 * sx, y + 360 * sy, Math.max(2, 72 * sx), (FOREST.h - 720) * sy);
+      // База (настил, лавка, автобус)
+      g.fillStyle(0x8d6e63).fillRect(x + 250 * sx, y + 1626 * sy, Math.max(6, 344 * sx), Math.max(4, 220 * sy));
+      g.fillStyle(0xff9800).fillCircle(x + (FOREST_SHOP_POS.x - FOREST.x) * sx, y + (FOREST_SHOP_POS.y - FOREST.y) * sy, 3.2);
+      g.fillStyle(0xfdd835).fillRect(x + (BUS_FOREST_POS.x - FOREST.x - 50) * sx, y + (BUS_FOREST_POS.y - FOREST.y - 24) * sy, Math.max(6, 100 * sx), Math.max(4, 48 * sy));
+      g.lineStyle(2, 0x66bb6a, 0.9).strokeRect(x, y, mw, mh);
+    } else {
+      g.fillStyle(0x1b262c, 0.92).fillRect(x, y, mw, mh);
+      g.fillStyle(0x1d3b24, 0.9)
+        .fillRect(x, y + PARK_RECT.y * sy, PARK_RECT.x * sx, (this.H - PARK_RECT.y) * sy)
+        .fillRect(x + (PARK_RECT.x + PARK_RECT.w) * sx, y + PARK_RECT.y * sy, (this.W - PARK_RECT.x - PARK_RECT.w) * sx, (this.H - PARK_RECT.y) * sy);
+      g.fillStyle(0x455a64, 0.9);
+      VX.forEach(v => g.fillRect(x + (v - ROAD / 2) * sx, y, Math.max(2, ROAD * sx), (CITY_AREA_H + ROAD / 2) * sy));
+      HY.forEach(h => g.fillRect(x, y + (h - ROAD / 2) * sy, mw, Math.max(2, ROAD * sy)));
+      g.fillStyle(0x607d8b, 0.92).fillRect(x + FACTORY_RECT.x * sx, y + FACTORY_RECT.y * sy, FACTORY_RECT.w * sx, FACTORY_RECT.h * sy);
+      g.fillStyle(0x4caf50, 0.92).fillRect(x + PARK_RECT.x * sx, y + PARK_RECT.y * sy, PARK_RECT.w * sx, PARK_RECT.h * sy);
+      g.fillStyle(0x29b6f6, 0.9).fillEllipse(x + PARK_POND.x * sx, y + PARK_POND.y * sy, PARK_POND.rx * 2 * sx, PARK_POND.ry * 2 * sy);
+      g.fillStyle(0x00e676).fillRect(x + (DEPOT.x - 80) * sx, y + (DEPOT.y - 50) * sy, Math.max(6, 160 * sx), Math.max(5, 100 * sy));
+      g.fillStyle(0xe57373).fillCircle(x + HOUSE_DOOR.x * sx, y + HOUSE_DOOR.y * sy, 3.5);
+      g.fillStyle(0xff9800).fillCircle(x + KIOSK.x * sx, y + KIOSK.y * sy, 3);
+      g.fillStyle(0xfdd835).fillRect(x + (BUS_CITY_POS.x - 50) * sx, y + (BUS_CITY_POS.y - 25) * sy, Math.max(6, 100 * sx), Math.max(4, 50 * sy));
+      g.lineStyle(2, 0x4caf50, 0.9).strokeRect(x, y, mw, mh);
+    }
     this.miniImg?.destroy();
     if (this.textures.exists('minibg')) this.textures.remove('minibg');
     g.generateTexture('minibg', mw + 2, mh + 2);
@@ -3590,8 +3618,12 @@ class Main extends Phaser.Scene {
 
   miniMask = -1;
   drawMinimapDynamic() {
-    if (this.place !== 'city') return;
+    if (this.place !== 'city' && this.place !== 'forest') return;
     const { x, y, sx, sy } = this.miniBounds;
+    if (this.place === 'forest') {
+      this.miniHero.setPosition(x + (this.hero.x - FOREST.x) * sx, y + (this.hero.y - FOREST.y) * sy);
+      return;
+    }
     this.miniHero.setPosition(x + this.hero.x * sx, y + this.hero.y * sy);
     if (this.miniBuyer) {
       const hasBuyer = this.activeEvent === 'buyer';
@@ -5423,10 +5455,34 @@ class Main extends Phaser.Scene {
 
   // ---------- Второе производство: Лес и производство луков ----------
   forestSolids: Phaser.Geom.Rectangle[] = [];
-  forestTrees: { x: number; y: number; hp: number; respawnMs: number; img: Phaser.GameObjects.Image }[] = [];
+  forestTrees: { x: number; y: number; hp: number; respawnMs: number; img: Phaser.GameObjects.Image; solid: Phaser.Geom.Rectangle }[] = [];
   bowBenchObjs: { img: Phaser.GameObjects.Image; lbl: Phaser.GameObjects.Text }[] = [];
   cityBusLabel?: Phaser.GameObjects.Text;
   forestSparkAcc = 0;
+
+  pickRandomForestSpot(avoidHero = false): { x: number; y: number } {
+    const pad = 115;
+    for (let tries = 0; tries < 90; tries++) {
+      const rx = pad + Math.random() * (FOREST.w - pad * 2);
+      const ry = pad + Math.random() * (FOREST.h - pad * 2);
+      // Не спавним на базе (автобус, лавка, площадка станков)
+      if (rx < 650 && ry > 1360 && ry < 1940) continue;
+      // Не загромождаем главные лесные тропинки
+      if (Math.abs(ry - 1800) < 58 && rx < FOREST.w - 180) continue;
+      if (Math.abs(rx - 422) < 56 && ry > 240 && ry < FOREST.h - 240) continue;
+      if (Math.abs(rx - 2436) < 52 && ry > 340 && ry < FOREST.h - 340) continue;
+      const wx = FOREST.x + Math.round(rx), wy = FOREST.y + Math.round(ry);
+      if (avoidHero && this.hero && Phaser.Math.Distance.Between(wx, wy, this.hero.x, this.hero.y) < 220) continue;
+      let tooClose = false;
+      for (let i = 0; i < this.forestTrees.length; i++) {
+        const o = this.forestTrees[i];
+        const dx = wx - o.x, dy = wy - o.y;
+        if (dx * dx + dy * dy < 135 * 135) { tooClose = true; break; }
+      }
+      if (!tooClose) return { x: wx, y: wy };
+    }
+    return { x: FOREST.x + 800 + Math.round(Math.random() * (FOREST.w - 960)), y: FOREST.y + pad + Math.round(Math.random() * (FOREST.h - pad * 2)) };
+  }
 
   buildForest() {
     // Автобус на западном краю города (BUS_CITY_POS)
@@ -5442,48 +5498,71 @@ class Main extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(4);
     this.updateCityBusLabel();
 
-    // Карта локации Леса (1400x1000, пиксель-арт NEAREST)
-    const fKey = 'forest-map';
-    if (!this.textures.exists(fKey)) {
-      const tex = this.textures.createCanvas(fKey, FOREST.w, FOREST.h)!;
-      const ctx = tex.getContext();
-      ctx.imageSmoothingEnabled = false;
-      const rng = new Phaser.Math.RandomDataGenerator(['forest-1']);
+    // Большая 2x2 тайловая карта Леса (4800x3600, каждый тайл 2400x1800, пиксель-арт NEAREST)
+    const tw = Math.ceil(FOREST.w / 2), th = Math.ceil(FOREST.h / 2);
+    const drawForestCanvas = (ctx: CanvasRenderingContext2D) => {
+      const rng = new Phaser.Math.RandomDataGenerator(['forest-big-1']);
       // Базовая лесная трава
       ctx.fillStyle = '#2d5432';
       ctx.fillRect(0, 0, FOREST.w, FOREST.h);
-      // Текстура лесной поляны и пучки травы
-      for (let i = 0; i < 650; i++) {
-        const gx = Math.round((10 + rng.frac() * (FOREST.w - 20)) / 2) * 2;
-        const gy = Math.round((10 + rng.frac() * (FOREST.h - 20)) / 2) * 2;
-        ctx.fillStyle = i % 3 === 0 ? '#3b6e3f' : i % 3 === 1 ? '#244528' : '#4a824a';
-        ctx.fillRect(gx, gy, 4, 2);
-        ctx.fillRect(gx + 2, gy - 2, 2, 2);
+      // Разнообразные лесные полянки и моховые пятна
+      for (let i = 0; i < 48; i++) {
+        const cx = 140 + rng.frac() * (FOREST.w - 280);
+        const cy = 140 + rng.frac() * (FOREST.h - 280);
+        const rx = 80 + rng.frac() * 190;
+        const ry = 60 + rng.frac() * 140;
+        ctx.fillStyle = i % 3 === 0 ? '#346139' : i % 3 === 1 ? '#26492b' : '#3b6a3e';
+        ctx.fillRect(Math.round((cx - rx) / 4) * 4, Math.round((cy - ry) / 4) * 4, Math.round((rx * 2) / 4) * 4, Math.round((ry * 2) / 4) * 4);
       }
-      // Грунтовая дорога от автобуса к лавке и площадке станков
+      // Текстура лесной травы и полевых цветов
+      for (let i = 0; i < 2400; i++) {
+        const gx = Math.round((16 + rng.frac() * (FOREST.w - 32)) / 2) * 2;
+        const gy = Math.round((16 + rng.frac() * (FOREST.h - 32)) / 2) * 2;
+        ctx.fillStyle = i % 19 === 0 ? '#ffd54f' : i % 3 === 0 ? '#3b6e3f' : i % 3 === 1 ? '#244528' : '#4a824a';
+        ctx.fillRect(gx, gy, 4, 2);
+        if (i % 19 !== 0) ctx.fillRect(gx + 2, gy - 2, 2, 2);
+      }
+      // Сеть грунтовых тропинок от базы вглубь огромного леса
       ctx.fillStyle = '#73583c';
-      ctx.fillRect(40, 466, 360, 68);
-      ctx.fillRect(360, 210, 100, 324);
+      ctx.fillRect(40, 1766, FOREST.w - 220, 68);
+      ctx.fillRect(380, 260, 84, FOREST.h - 520);
+      ctx.fillRect(2400, 360, 72, FOREST.h - 720);
+      ctx.fillStyle = '#856748';
+      ctx.fillRect(48, 1774, FOREST.w - 236, 52);
+      ctx.fillRect(388, 268, 68, FOREST.h - 536);
+      ctx.fillRect(2408, 368, 56, FOREST.h - 736);
       // Деревянный настил площадки мастерской луков
       ctx.fillStyle = '#4e3927';
-      ctx.fillRect(230, 326, 344, 220);
+      ctx.fillRect(250, 1626, 344, 220);
       ctx.fillStyle = '#6b4f36';
-      ctx.fillRect(234, 330, 336, 212);
+      ctx.fillRect(254, 1630, 336, 212);
       ctx.fillStyle = 'rgba(24,32,44,0.22)';
-      for (let sy = 342; sy < 540; sy += 14) ctx.fillRect(234, sy, 336, 2);
+      for (let sy = 1642; sy < 1840; sy += 14) ctx.fillRect(254, sy, 336, 2);
       // Пышные декоративные ели по периметру
-      for (let x = 36; x < FOREST.w - 20; x += 64) {
-        this.drawPixelTree(ctx, x, 34, 1.15, false);
+      for (let x = 36; x < FOREST.w - 20; x += 68) {
+        this.drawPixelTree(ctx, x, 36, 1.15, false);
         this.drawPixelTree(ctx, x, FOREST.h - 28, 1.15, false);
       }
-      for (let y = 96; y < FOREST.h - 70; y += 64) {
-        if (Math.abs(y - 500) > 75) this.drawPixelTree(ctx, 32, y, 1.15, false);
+      for (let y = 100; y < FOREST.h - 70; y += 68) {
+        if (Math.abs(y - 1800) > 80) this.drawPixelTree(ctx, 32, y, 1.15, false);
         this.drawPixelTree(ctx, FOREST.w - 32, y, 1.15, false);
       }
-      tex.refresh();
-      this.textures.get(fKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    };
+    for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 2; tx++) {
+      const fKey = `forest-map-${tx}-${ty}`;
+      if (!this.textures.exists(fKey)) {
+        const tex = this.textures.createCanvas(fKey, tw, th)!;
+        const ctx = tex.getContext();
+        ctx.imageSmoothingEnabled = false;
+        ctx.save();
+        ctx.translate(-tx * tw, -ty * th);
+        drawForestCanvas(ctx);
+        ctx.restore();
+        tex.refresh();
+        this.textures.get(fKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+      this.add.image(FOREST.x + tx * tw, FOREST.y + ty * th, fKey).setOrigin(0, 0).setDepth(0);
     }
-    this.add.image(FOREST.x, FOREST.y, fKey).setOrigin(0, 0).setDepth(0);
 
     // Автобус в лесу (возврат в город)
     this.add.image(BUS_FOREST_POS.x, BUS_FOREST_POS.y, 'bus').setDepth(3.5)
@@ -5513,8 +5592,8 @@ class Main extends Phaser.Scene {
     this.bowBenchObjs = [];
     for (let i = 0; i < BOW_BENCH_PRICES.length; i++) {
       const col = i % 3, row = Math.floor(i / 3);
-      const bx = FOREST.x + 292 + col * 110;
-      const by = FOREST.y + 392 + row * 94;
+      const bx = FOREST.x + 312 + col * 110;
+      const by = FOREST.y + 1692 + row * 94;
       const img = this.add.image(bx, by, 'bowBench').setDepth(3.5).setInteractive({ useHandCursor: true });
       img.on('pointerdown', () => {
         if (this.place !== 'forest' || this.settingsOpen || this.pauseOpen || this.invOpen) return;
@@ -5532,29 +5611,25 @@ class Main extends Phaser.Scene {
     }
     this.refreshBowBenches();
 
-    // 24 интерактивных дерева для рубки
+    // Случайный спавн 160 интерактивных деревьев по всему большому лесу
     this.forestTrees = [];
-    const treeCoords: [number, number][] = [
-      [660, 145], [780, 160], [920, 145], [1060, 165], [1200, 150], [1290, 240],
-      [680, 290], [825, 295], [965, 285], [1110, 305], [1240, 355],
-      [655, 440], [800, 455], [945, 440], [1090, 465], [1250, 500],
-      [680, 610], [830, 625], [980, 600], [1140, 635], [1270, 670],
-      [340, 710], [510, 735], [740, 810], [940, 825], [1150, 815],
-    ];
-    treeCoords.forEach(([rx, ry], idx) => {
-      const tx = FOREST.x + rx, ty = FOREST.y + ry;
-      const img = this.add.image(tx, ty, 'forestTree').setDepth(4.5).setInteractive({ useHandCursor: true });
+    for (let idx = 0; idx < FOREST_TREE_COUNT; idx++) {
+      const pos = this.pickRandomForestSpot(false);
+      const img = this.add.image(pos.x, pos.y, 'forestTree').setDepth(4.5).setInteractive({ useHandCursor: true });
       img.on('pointerdown', () => {
         if (this.place !== 'forest' || this.settingsOpen || this.pauseOpen || this.invOpen) return;
-        if (Phaser.Math.Distance.Between(this.hero.x, this.hero.y, tx, ty) > 96) {
+        const tr = this.forestTrees[idx];
+        if (!tr || tr.respawnMs > 0) return;
+        if (Phaser.Math.Distance.Between(this.hero.x, this.hero.y, tr.x, tr.y) > 96) {
           this.showToast('Подойдите ближе к дереву');
           return;
         }
         this.chopTree(idx);
       });
-      this.forestTrees.push({ x: tx, y: ty, hp: TREE_MAX_HP, respawnMs: 0, img });
-      this.forestSolids.push(new Phaser.Geom.Rectangle(tx - 14, ty + 4, 28, 22));
-    });
+      const solid = new Phaser.Geom.Rectangle(pos.x - 14, pos.y + 4, 28, 22);
+      this.forestTrees.push({ x: pos.x, y: pos.y, hp: TREE_MAX_HP, respawnMs: 0, img, solid });
+      this.forestSolids.push(solid);
+    }
   }
 
   updateCityBusLabel() {
@@ -5735,6 +5810,10 @@ class Main extends Phaser.Scene {
       if (t.respawnMs > 0) {
         t.respawnMs = Math.max(0, t.respawnMs - dt);
         if (t.respawnMs === 0) {
+          const np = this.pickRandomForestSpot(true);
+          t.x = np.x;
+          t.y = np.y;
+          t.solid.setPosition(np.x - 14, np.y + 4);
           t.hp = TREE_MAX_HP;
           t.img.setTexture('forestTree').setPosition(t.x, t.y);
           this.spawnBurst(t.x, t.y, 0x66bb6a, 8, 55);
@@ -8336,7 +8415,7 @@ class Main extends Phaser.Scene {
         this.drawBuildingCanvas(ctx, addSolids, ix + 20, iy + 20, iw - 40, ih - 50, 0x8d4c54, rng, 'home');
         return;
       }
-      if (ci === 8 && (ri === 1 || ri === 2 || ri === 3)) {
+      if (ci === GARAGE_COL_IDX && (ri === 1 || ri === 2 || ri === 3)) {
         if (ctx) { ctx.fillStyle = '#4e5866'; ctx.fillRect(ix, iy, iw, ih); }
         return;
       }
@@ -8355,7 +8434,7 @@ class Main extends Phaser.Scene {
     }
 
     const carCols = ['#c63f3b', '#3674b5', '#d9a834', '#d5dde6', '#3d8553', '#3b4452'];
-    for (let i = 0; i < 75; i++) {
+    for (let i = 0; i < 120; i++) {
       const horiz = rng.frac() < 0.5;
       const road = horiz ? rng.pick(hy) : rng.pick(vx);
       const along = 40 + rng.frac() * ((horiz ? W : cityH) - 80);
@@ -8410,7 +8489,7 @@ class Main extends Phaser.Scene {
       this.addCitySolid(new Phaser.Geom.Rectangle(0, pr.y + pr.h, W, this.H - (pr.y + pr.h)));
     }
     if (ctx) { ctx.fillStyle = '#243a25'; ctx.fillRect(0, pr.y, W, this.H - pr.y); }
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 160; i++) {
       const fx = pr.x + pr.w + 32 + rng.frac() * (W - pr.x - pr.w - 44);
       const fy = pr.y + 28 + rng.frac() * (this.H - pr.y - 52);
       const ts = 0.9 + rng.frac() * 0.45;
@@ -9121,7 +9200,7 @@ class Main extends Phaser.Scene {
     // обновление HTML HUD
     if ((this.place === 'city' || this.place === 'forest') && !this.menuOpen && !this.settingsOpen && !this.pauseOpen) {
       if (!this.caseSpinning) this.updateHtmlHud();
-      if (this.place === 'city' && this.frame % 2 === 0) this.drawMinimapDynamic();
+      if (this.frame % 2 === 0) this.drawMinimapDynamic();
       if (this.place === 'forest') this.updateForest(safeDt);
     }
     if (!this.caseSpinning) this.updateFullSignal();
