@@ -845,6 +845,8 @@ const PILES = [70, 90, 110, 135];
 const RARE = [0.015, 0.025, 0.035, 0.05];
 const SPEED_SKILLS = [1.00, 1.05, 1.10, 1.15];
 const MAGNET_SKILLS = [0, 75, 115, 165];
+const STEALTH_SKILLS = [1.0, 0.8, 0.6, 0.4];
+const MECHANIC_SKILLS = [1.0, 1.25, 1.5, 2.0];
 const COSTS = [0, 1, 2, 2];
 const HEAVY = [
   { name: 'Холодильник', fee: 50, gives: { iron: 15, alu: 6, copper: 3 } },
@@ -997,6 +999,8 @@ interface State {
   luck: number;
   moveSpeed: number;
   magnetSkill: number;
+  stealth: number;
+  mechanic: number;
   crew: Worker[];
   orders: { need: Partial<Stock>; reward: number }[];
   cases: number;
@@ -1025,7 +1029,7 @@ function defaultState(): State {
   return {
     money: 0, capacity: 10, detector: false, workers: 0, workerDetectors: 0, magnet: false,
     lastSeen: 0, maxSeenTime: 0, volume: 0.7, musicVol: 0.5, sfxVol: 0.8, muted: false, haptics: true, vfx: true, snowCover: false, snowfall: false, antialias: true, ecoMode: false,
-    level: 1, xp: 0, offline: 0, attention: 0, luck: 0, moveSpeed: 0, magnetSkill: 0, crew: [], orders: [], cases: 0, heavy: [],
+    level: 1, xp: 0, offline: 0, attention: 0, luck: 0, moveSpeed: 0, magnetSkill: 0, stealth: 0, mechanic: 0, crew: [], orders: [], cases: 0, heavy: [],
     benches: [], shelves: [], lockpicks: 0, energyMs: 0,
     garageCooldowns: GARAGES.map(() => 0),
     binCooldowns: PARK_BINS.map(() => 0),
@@ -1211,6 +1215,8 @@ function loadAndSanitizeState(overrideRaw?: unknown): { state: State; repaired: 
     base.luck = num('luck', 0, RARE.length - 1, 0, true);
     base.moveSpeed = num('moveSpeed', 0, SPEED_SKILLS.length - 1, 0, true);
     base.magnetSkill = num('magnetSkill', 0, MAGNET_SKILLS.length - 1, 0, true);
+    base.stealth = num('stealth', 0, STEALTH_SKILLS.length - 1, 0, true);
+    base.mechanic = num('mechanic', 0, MECHANIC_SKILLS.length - 1, 0, true);
     base.achSynced = bool('achSynced', false);
     base.cases = num('cases', 0, 100000, 0, true);
     base.lockpicks = num('lockpicks', 0, 100000, 0, true);
@@ -1456,7 +1462,9 @@ const BRANCHES = [
   { key: 'attention' as const, title: 'Внимательность', nodes: PILES.map(n => `Лома на карте: ${n}`) },
   { key: 'luck' as const, title: 'Удача', nodes: RARE.map(c => `Золото: ${+(c * 100).toFixed(1)}%`) },
   { key: 'moveSpeed' as const, title: 'Скорость', nodes: SPEED_SKILLS.map(m => `Скорость ${Math.round(m * 100)}%`) },
-  { key: 'magnetSkill' as const, title: 'Магнитик', nodes: MAGNET_SKILLS.map(r => (r === 0 ? 'База' : `Притяжение +${r}`)) },
+  { key: 'magnetSkill' as const, title: 'Магнетизм', nodes: MAGNET_SKILLS.map(r => (r === 0 ? 'База' : `Притяжение +${r}`)) },
+  { key: 'stealth' as const, title: 'Скрытность', nodes: STEALTH_SKILLS.map(m => (m === 1 ? 'База' : `Риск −${Math.round((1 - m) * 100)}%`)) },
+  { key: 'mechanic' as const, title: 'Механик', nodes: MECHANIC_SKILLS.map(m => (m === 1 ? 'База' : `Станок +${Math.round((m - 1) * 100)}%`)) },
 ];
 
 interface Achievement {
@@ -4244,18 +4252,21 @@ class Main extends Phaser.Scene {
 
     const nightMult = () => 1 + (NIGHT_RISK_MULT - 1) * this.nightAmount();
     const rainMult = () => (this.activeEvent === 'rain' ? RAIN_OWNER_MULT : 1);
-    const riskMult = () => nightMult() * rainMult();
+    const stealthMult = () => STEALTH_SKILLS[state.stealth];
+    const riskMult = () => nightMult() * rainMult() * stealthMult();
     const updateNightLine = () => {
       const nm = nightMult();
       const rm = rainMult();
+      const sm = stealthMult();
       const parts: string[] = [];
       if (nm > 1.2) parts.push(`Ночь: риск ×${nm.toFixed(1)}`);
       if (rm < 1) parts.push(`Дождь: риск ×${rm.toFixed(1)}`);
+      if (sm < 1) parts.push(`Скрытность: −${Math.round((1 - sm) * 100)}%`);
       const txt = parts.join(' | ');
       if (txt !== lastNightTxt) {
         lastNightTxt = txt;
         nightEl.textContent = txt;
-        nightEl.style.color = nm * rm > 1.2 ? '#ff5252' : '#80deea';
+        nightEl.style.color = nm * rm * sm > 1.2 ? '#ff5252' : '#80deea';
       }
     };
 
@@ -4472,7 +4483,8 @@ class Main extends Phaser.Scene {
     this.benchTimerEl = undefined;
 
     const supInfo = win.appendChild(document.createElement('div'));
-    supInfo.textContent = `Расходники: ${bench.supplies}/${MAX_SUPPLIES} (пополнение: $${SUPPLY_PRICE})`;
+    const mechMult = MECHANIC_SKILLS[state.mechanic];
+    supInfo.textContent = `Расходники: ${bench.supplies}/${MAX_SUPPLIES} (пополнение: $${SUPPLY_PRICE})${mechMult > 1 ? ` · Механик ×${mechMult}` : ''}`;
 
     const slot = win.appendChild(document.createElement('div'));
     slot.className = 'bench-slot';
@@ -4531,7 +4543,7 @@ class Main extends Phaser.Scene {
       } else if (canStart) {
         const heavyType = state.heavy.splice(this.benchSelectedIdx, 1)[0];
         bench.supplies--;
-        const durMs = Phaser.Math.Between(5 * 60, 10 * 60) * 1000;
+        const durMs = Math.round((Phaser.Math.Between(5 * 60, 10 * 60) * 1000) / MECHANIC_SKILLS[state.mechanic]);
         bench.job = { heavy: heavyType, remainingMs: durMs };
         this.benchNotified.delete(idx);
         this.save();
