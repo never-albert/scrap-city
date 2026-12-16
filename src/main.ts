@@ -2890,10 +2890,21 @@ function injectUiStyles() {
 let cloudLastPushAt = 0;
 let cloudPushTimer: number | undefined;
 const CLOUD_CHUNK = 3800;
-const CLOUD_MAX_CHUNKS = 8;
+const CLOUD_MAX_CHUNKS = 24;
+let tgCloudReady = !isTgMiniApp;
+let tgCloudLoadFailed = false;
+let fbCloudReady = false;
 
-function cloudPush(json: string, force = false, onDone?: () => void) {
+const isEmptyProgress = (s: State) =>
+  s.level <= 1 && s.money < 1 && s.stats.kg === 0 && s.workers === 0 && !s.bowUnlocked && s.stats.treesChopped === 0;
+
+function cloudPush(json: string, force = false, onDone?: () => void, bypassGuard = false) {
   if (!isTgMiniApp || !tg?.CloudStorage?.setItem) {
+    onDone?.();
+    return;
+  }
+  if (!tgCloudReady && !bypassGuard) {
+    // Защита: пока облачный сейв не загрузился успешно, никогда не перезаписываем Telegram CloudStorage!
     onDone?.();
     return;
   }
@@ -2902,13 +2913,20 @@ function cloudPush(json: string, force = false, onDone?: () => void) {
     cloudLastPushAt = Date.now();
     cloudPushTimer = undefined;
     const encoded = encodeSave(json);
-    const n = Math.min(CLOUD_MAX_CHUNKS, Math.ceil(encoded.length / CLOUD_CHUNK));
-    let pending = n + 1;
-    const done = () => { if (--pending <= 0) onDone?.(); };
-    for (let i = 0; i < n; i++) {
-      cs.setItem!(`st_${i}`, encoded.slice(i * CLOUD_CHUNK, (i + 1) * CLOUD_CHUNK), done);
+    const needed = Math.ceil(encoded.length / CLOUD_CHUNK);
+    if (needed > CLOUD_MAX_CHUNKS) {
+      onDone?.();
+      return;
     }
-    cs.setItem!('st_n', String(n), done);
+    let pending = needed;
+    const onChunk = () => {
+      if (--pending <= 0) {
+        cs.setItem!('st_n', String(needed), () => onDone?.());
+      }
+    };
+    for (let i = 0; i < needed; i++) {
+      cs.setItem!(`st_${i}`, encoded.slice(i * CLOUD_CHUNK, (i + 1) * CLOUD_CHUNK), onChunk);
+    }
   };
   if (force || Date.now() - cloudLastPushAt >= 3000) {
     if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = undefined; }
@@ -2928,7 +2946,7 @@ function saveState(forceCloud = false): boolean {
     return true;
   }
   const ok = safeSetItem(SAVE, json);
-  if (fbGetUser()) fbScheduleCloudSave(state, forceCloud);
+  if (fbGetUser() && fbCloudReady) fbScheduleCloudSave(state, forceCloud);
   return ok;
 }
 
@@ -3167,6 +3185,9 @@ class Main extends Phaser.Scene {
     this.dailyPending = true;
     if (saveWasRepaired) {
       this.showToast('Часть данных старого сохранения была повреждена и безопасно восстановлена.');
+    }
+    if (tgCloudLoadFailed) {
+      this.showToast('Не удалось загрузить облако Telegram. Автосохранение отключено для защиты прогресса — перезапустите игру.');
     }
     this.time.addEvent({ delay: 12000, loop: true, callback: () => this.save() });
     if (!this.lifecycleListenersAttached) {
@@ -3746,7 +3767,8 @@ class Main extends Phaser.Scene {
     const { volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode, mpMode, playerId, playerName } = state;
     const resetJson = JSON.stringify({ volume, musicVol, sfxVol, muted, haptics: hap, vfx, snowCover, snowfall, antialias, ecoMode, mpMode, playerId, playerName, tutorialDone: true, lastSeen: Date.now() });
     if (isTgMiniApp) {
-      cloudPush(resetJson, true, () => window.location.reload());
+      tgCloudReady = true;
+      cloudPush(resetJson, true, () => window.location.reload(), true);
       return;
     }
     safeSetItem(SAVE, resetJson);
@@ -7416,11 +7438,13 @@ class Main extends Phaser.Scene {
       try {
         if (this.authTab === 'register') {
           const u = await fbRegister(email, pass);
+          fbCloudReady = true;
           await fbSaveCloudSaveNow(u.uid, state, u.email).catch(() => {});
           this.showToast('Аккаунт создан! Прогресс сохранён в облако.');
         } else {
           const u = await fbLogin(email, pass);
           const cloud = await fbLoadCloudSave(u.uid).catch(() => null);
+          fbCloudReady = true;
           if (cloud) {
             this.applyCloudSave(cloud.state);
             this.showToast('Вход выполнен! Облачное сохранение загружено.');
@@ -10559,7 +10583,13 @@ class TutorialScene extends Phaser.Scene {
   }
 }
 
+const bootSplash = document.createElement('div');
+bootSplash.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;background:#12171c;color:#cfd8dc;font:600 15px "Segoe UI",system-ui,sans-serif;letter-spacing:.5px';
+bootSplash.textContent = 'Загрузка сохранения...';
+document.body.appendChild(bootSplash);
+
 const bootGame = () => {
+  bootSplash.remove();
   new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
@@ -10580,7 +10610,10 @@ if (isTgMiniApp && tg?.CloudStorage?.getItems) {
     bootGame();
   };
   const keys = ['st_n', ...Array.from({ length: CLOUD_MAX_CHUNKS }, (_, i) => `st_${i}`)];
-  const fallback = window.setTimeout(startOnce, 2500);
+  const fallback = window.setTimeout(() => {
+    if (!tgCloudReady) tgCloudLoadFailed = true;
+    startOnce();
+  }, 6000);
   tg.CloudStorage.getItems(keys, (err, vals) => {
     window.clearTimeout(fallback);
     if (started) return;
@@ -10595,8 +10628,17 @@ if (isTgMiniApp && tg?.CloudStorage?.getItems) {
           Object.assign(state, res.state);
           ensureCrew();
           saveWasRepaired = res.repaired;
-        } catch { /* ignore invalid cloud payload */ }
+          tgCloudReady = true;
+        } catch {
+          // Битый/неполный ответ — не разрешаем перезаписывать облако пустым сейвом!
+          tgCloudLoadFailed = true;
+        }
+      } else {
+        // Новый игрок в Telegram (st_n отсутствует или 0)
+        tgCloudReady = true;
       }
+    } else {
+      tgCloudLoadFailed = true;
     }
     startOnce();
   });
@@ -10607,23 +10649,26 @@ if (isTgMiniApp && tg?.CloudStorage?.getItems) {
     started = true;
     bootGame();
   };
-  const fallback = window.setTimeout(startOnce, 2600);
-  void fbWaitInitialAuth(1800)
+  const fallback = window.setTimeout(startOnce, 4500);
+  void fbWaitInitialAuth(2500)
     .then(async user => {
       if (started || !user) return;
       try {
         const cloud = await fbLoadCloudSave(user.uid);
-        if (started || !cloud) return;
-        const localEmpty = state.level === 1 && state.money === 0 && state.stats.kg === 0 && state.workers === 0;
+        if (started) return;
+        fbCloudReady = true;
+        if (!cloud) return;
+        const res = loadAndSanitizeState(cloud.state);
+        const localEmpty = isEmptyProgress(state);
+        const cloudEmpty = isEmptyProgress(res.state);
         const cloudNewer = typeof cloud.updatedAt === 'number' && cloud.updatedAt >= state.lastSeen;
-        if (localEmpty || cloudNewer) {
-          const res = loadAndSanitizeState(cloud.state);
+        if (localEmpty || (cloudNewer && !cloudEmpty)) {
           Object.assign(state, res.state);
           ensureCrew();
           saveWasRepaired = res.repaired;
           safeSetItem(SAVE, JSON.stringify(state));
         }
-      } catch { /* offline or firestore rules not configured yet */ }
+      } catch { /* offline or firestore rules not configured yet — fbCloudReady stays false */ }
     })
     .finally(() => {
       window.clearTimeout(fallback);
