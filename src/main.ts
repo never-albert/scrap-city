@@ -62,7 +62,7 @@ if (tg) {
 
 type MetalKey = 'iron' | 'alu' | 'copper' | 'rare';
 type Stock = Record<MetalKey, number>;
-type Place = 'city' | 'lift' | 'hall' | 'flat' | 'forest';
+type Place = 'city' | 'lift' | 'hall' | 'flat' | 'forest' | 'dealer' | 'cottage';
 const emptyStock = (): Stock => ({ iron: 0, alu: 0, copper: 0, rare: 0 });
 const BOX_CAP = 50;
 const MAX_HEAVY = 3;
@@ -72,6 +72,7 @@ const BOW_UNLOCK_PRICE = 5_000_000;
 const BUS_CITY_POS = { x: 84, y: 850 };
 const FOREST = { x: 20000, y: 0, w: 4800, h: 3600 };
 const BUS_FOREST_POS = { x: FOREST.x + 140, y: FOREST.y + 1800 };
+const COTTAGE_POS = { x: FOREST.x + 760, y: FOREST.y + 1650 };
 const FOREST_SHOP_POS = { x: FOREST.x + 430, y: FOREST.y + 1500 };
 const FOREST_TREE_COUNT = 160;
 const BOW_CRAFT_MS = 60_000;
@@ -103,6 +104,68 @@ const COLS = spans(VX, CITY_W), ROWS = spans(HY, CITY_AREA_H);
 
 const HOUSE_DOOR = { x: 400, y: 770 };
 const FLAT = { x: 10000, y: 0, w: 480, h: 380 };
+// Левый край квартиры в мире; с гостиной FLAT.x сдвигается вправо на её ширину (гостиная в отрицательных локальных x)
+const FLAT_X0 = FLAT.x;
+// Интерьеры автосалона и лесного дома (масштабируются под экран, как квартира)
+const DEALER_INT = { x: 30000, y: 0, w: 640, h: 440 };
+const COTTAGE_INT = { x: 40000, y: 0, w: 360, h: 400 };
+const isPlayPlace = (p: Place) => p === 'city' || p === 'flat' || p === 'forest' || p === 'dealer' || p === 'cottage';
+const isInterior = (p: Place) => p === 'dealer' || p === 'cottage';
+
+// ---------- Машины, автосалон и гаражный кооператив ----------
+type CarKind = 'strizh' | 'iskra' | 'ural' | 'atlant';
+interface CarDef { name: string; type: string; price: number; trunk: number; speed: number; len: number; wid: number }
+const CAR_DEFS: Record<CarKind, CarDef> = {
+  strizh: { name: 'Стриж', type: 'Хэтчбек', price: 75_000, trunk: 100, speed: 620, len: 56, wid: 28 },
+  iskra: { name: 'Искра', type: 'Спорткупе', price: 260_000, trunk: 65, speed: 790, len: 60, wid: 26 },
+  ural: { name: 'Урал', type: 'Пикап', price: 350_000, trunk: 500, speed: 475, len: 70, wid: 32 },
+  atlant: { name: 'Атлант', type: 'Грузовик', price: 1_500_000, trunk: 2000, speed: 320, len: 100, wid: 40 },
+};
+const CAR_KINDS = Object.keys(CAR_DEFS) as CarKind[];
+const stockW = (s: Stock) => KEYS.reduce((a, k) => a + s[k], 0);
+// Половины габаритов машины с учётом направления (чуть меньше спрайта, чтобы проходить в проезды)
+const carHalf = (kind: CarKind, dir: HeroDir): [number, number] => {
+  const d = CAR_DEFS[kind], h = dir === 'left' || dir === 'right';
+  return [(h ? d.len : d.wid) / 2 - 2, (h ? d.wid : d.len) / 2 - 2];
+};
+interface CarState { kind: CarKind; trunk: Stock; box: number; out: boolean; x: number; y: number; dir: HeroDir }
+const DEALER_RECT = { x: 1060, y: 560, w: 280, h: 160 };
+const DEALER_DOOR = { x: 1200, y: 720 };
+const COOP_RECT = { x: 1450, y: 550, w: 300, h: 250 };
+const COOP_BOXES = [{ x: 1530, y: 590 }, { x: 1670, y: 590 }, { x: 1530, y: 760 }, { x: 1670, y: 760 }];
+const COOP_BOX_PRICES = [50_000, 75_000, 110_000, 160_000];
+
+// ---------- Мебель, гостиная и лесной дом ----------
+type FurnKind = 'sofa' | 'armchair' | 'plant' | 'tv' | 'rug' | 'lamp' | 'table' | 'chair' | 'bed' | 'wardrobe';
+interface FurnDef { name: string; price: number; w: number; h: number; solid: boolean }
+const FURN: Record<FurnKind, FurnDef> = {
+  sofa: { name: 'Диван', price: 1_200, w: 64, h: 28, solid: true },
+  armchair: { name: 'Кресло', price: 600, w: 28, h: 28, solid: true },
+  plant: { name: 'Фикус', price: 150, w: 20, h: 24, solid: true },
+  tv: { name: 'Телевизор', price: 900, w: 44, h: 20, solid: true },
+  rug: { name: 'Ковёр', price: 300, w: 60, h: 40, solid: false },
+  lamp: { name: 'Торшер', price: 250, w: 14, h: 30, solid: true },
+  table: { name: 'Стол', price: 500, w: 50, h: 32, solid: true },
+  chair: { name: 'Стул', price: 120, w: 16, h: 20, solid: true },
+  bed: { name: 'Кровать', price: 1_500, w: 44, h: 64, solid: true },
+  wardrobe: { name: 'Шкаф', price: 800, w: 60, h: 24, solid: true },
+};
+const FURN_KINDS = Object.keys(FURN) as FurnKind[];
+type PlaceKind = 'bench' | 'shelf' | FurnKind;
+const isFurnKind = (k: PlaceKind): k is FurnKind => k !== 'bench' && k !== 'shelf';
+interface FurnItem { kind: FurnKind; home: 'flat' | 'cottage'; x: number; y: number }
+const LIVING_PRICE = 30_000;
+const LIVING_E = 160;
+const COTTAGE_WOOD = 120;
+const COTTAGE_A_PRICE = 6_000_000;
+const COTTAGE_A_MS = 600_000;
+const COTTAGE_B_PRICE = 12_000_000;
+const COTTAGE_ROOM_PRICES = [4_000_000, 8_000_000, 12_000_000];
+const COTTAGE_ROOM_W = 220;
+const fmtMinSec = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 const METALS: Record<MetalKey, { name: string; price: number; color: number }> = {
   iron: { name: 'Железо', price: 2, color: 0x8a8f98 },
   alu: { name: 'Алюминий', price: 6, color: 0xcfd8dc },
@@ -533,6 +596,341 @@ function renderHeroSpriteSheet(scene: Phaser.Scene, key = 'hero-sheet', scale = 
     ?.setFilter(Phaser.Textures.FilterMode.NEAREST);
 }
 
+// Перекрашенные варианты листа героя для пешеходов и менеджера автосалона
+const NPC_PALETTES: Record<string, string>[] = [
+  { H: '#9aa5b1', h: '#6b7785', d: '#4a5460', R: '#5c7bd9', r: '#34489a', v: '#22306b', G: '#e57373', j: '#c62828', n: '#8e1c1c', u: '#5c1414' },
+  { H: '#a1887f', h: '#6d4c41', d: '#4e342e', R: '#ffe066', r: '#e0b000', v: '#9c7a00', G: '#64b5f6', j: '#1e6fbf', n: '#134a80', u: '#0d3460', P: '#6d6d6d', p: '#4a4a4a', q: '#333333' },
+  { H: '#6f8796', h: '#455a64', d: '#2f3e46', R: '#4dd0c4', r: '#00897b', v: '#005f56', G: '#ba68c8', j: '#7b1fa2', n: '#4a1263', u: '#341045' },
+  { H: '#5f8f62', h: '#2e5e32', d: '#1f4222', R: '#ffab5e', r: '#e67e22', v: '#a85a14', G: '#bcaaa4', j: '#8d6e63', n: '#5d4037', u: '#3e2a23', S: '#e9c09a', f: '#c99a6e', g: '#a8784f' },
+];
+const NPC_MANAGER_PALETTE: Record<string, string> = {
+  H: '#5d4037', h: '#3e2723', d: '#2e1b14', R: '#ffffff', r: '#eceff1', v: '#c62828',
+  G: '#607d8b', j: '#37474f', n: '#263238', u: '#1c262b', P: '#455a64', p: '#37474f', q: '#263238',
+};
+
+function renderHeroVariant(scene: Phaser.Scene, key: string, over: Record<string, string>) {
+  if (scene.textures.exists(key)) return;
+  const pal = { ...HERO_CHAR_PALETTE, ...over };
+  const h = HERO_ART_FRAMES[0].length, w = HERO_ART_FRAMES[0][0].length, scale = 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = w * scale * HERO_ART_FRAMES.length;
+  canvas.height = h * scale;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  HERO_ART_FRAMES.forEach((rows, fi) => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const col = pal[rows[y][x]];
+      if (!col) continue;
+      ctx.fillStyle = col;
+      ctx.fillRect(fi * w * scale + x * scale, y * scale, scale, scale);
+    }
+  });
+  scene.textures.addSpriteSheet(key, canvas as unknown as HTMLImageElement, { frameWidth: w * scale, frameHeight: h * scale })
+    ?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  ([['down', 0, 3], ['up', 4, 7], ['side', 8, 11]] as [string, number, number][]).forEach(([d, start, end]) => {
+    const ak = `${key}-walk-${d}`;
+    if (!scene.anims.exists(ak)) scene.anims.create({ key: ak, frames: scene.anims.generateFrameNumbers(key, { start, end }), frameRate: 8, repeat: -1 });
+  });
+}
+
+/** Анимация ходьбы для перекрашенных NPC (свои ключи анимаций, тот же лист кадров) */
+function stepNpcAnim(spr: Phaser.GameObjects.Sprite, key: string, dir: HeroDir, vx: number, vy: number): HeroDir {
+  if (vx !== 0 || vy !== 0) {
+    const next: HeroDir = Math.abs(vx) >= Math.abs(vy) ? (vx < 0 ? 'left' : 'right') : (vy < 0 ? 'up' : 'down');
+    const ak = `${key}-walk-${next === 'down' ? 'down' : next === 'up' ? 'up' : 'side'}`;
+    if (spr.flipX !== (next === 'left')) spr.setFlipX(next === 'left');
+    if (!spr.anims.isPlaying || spr.anims.currentAnim?.key !== ak) spr.play(ak);
+    return next;
+  }
+  if (spr.anims.isPlaying) {
+    spr.stop();
+    spr.setFrame(dir === 'down' ? 0 : dir === 'up' ? 4 : 8);
+  }
+  return dir;
+}
+
+type PxFn = (x: number, y: number, rw: number, rh: number, col: string) => void;
+type CarStyle = 'hatch' | 'coupe' | 'pickup' | 'truck' | 'sedan';
+
+/** Машина сверху (как припаркованные в городе): a — вдоль кузова (перед справа/снизу), b — поперёк */
+function drawCarTop(px: PxFn, L: number, Wd: number, style: CarStyle, body: string, vertical: boolean) {
+  const P: PxFn = vertical ? (a, b, ra, rb, c) => px(b, a, rb, ra, c) : px;
+  const O = '#18202c';
+  const base = Phaser.Display.Color.HexStringToColor(body);
+  const dark = cssHex(base.clone().darken(18).color);
+  const light = cssHex(base.clone().lighten(16).color);
+  const glass = '#253445', glassHi = '#6d94b8';
+  P(1, 1, L, Wd, 'rgba(10,16,24,0.38)');
+  P(0, 0, L, Wd, O);
+  P(1, 1, L - 2, Wd - 2, body);
+  P(1, 1, L - 2, 1, light);
+  P(1, Wd - 2, L - 2, 1, dark);
+  const glassBand = (a: number, w: number) => {
+    P(a, 2, w, Wd - 4, glass);
+    P(a, 2, 1, Math.max(1, Math.floor((Wd - 4) / 3)), glassHi);
+  };
+  if (style === 'truck') {
+    const cab = Math.round(L * 0.76);
+    P(1, 1, cab - 1, Wd - 2, '#cfd8dc');
+    for (let a = 4; a < cab - 1; a += 5) P(a, 1, 1, Wd - 2, '#9aa8b8');
+    P(1, 1, cab - 1, 1, '#eef3f6');
+    P(cab, 0, 1, Wd, O);
+    P(cab + 1, 1, L - cab - 2, Wd - 2, body);
+    glassBand(L - 5, 2);
+    P(cab + 2, 2, 2, Wd - 4, light);
+  } else if (style === 'pickup') {
+    const wall = Math.round(L * 0.44);
+    P(2, 2, wall - 3, Wd - 4, '#2b3540');
+    for (let a = 4; a < wall - 1; a += 4) P(a, 2, 1, Wd - 4, '#3a4652');
+    P(wall, 1, 1, Wd - 2, O);
+    glassBand(wall + 1, 2);
+    P(wall + 3, 2, Math.round(L * 0.62) - wall - 3, Wd - 4, light);
+    glassBand(Math.round(L * 0.62), 3);
+  } else {
+    const ws = Math.round(L * (style === 'coupe' ? 0.5 : 0.58));
+    const roof0 = Math.round(L * (style === 'coupe' ? 0.34 : style === 'sedan' ? 0.3 : 0.26));
+    const rear = Math.max(2, roof0 - (style === 'hatch' ? 2 : 3));
+    glassBand(rear, 2);
+    P(rear + 2, 2, ws - rear - 2, Wd - 4, dark);
+    P(rear + 3, 3, ws - rear - 4, Wd - 6, body);
+    glassBand(ws, 3);
+    if (style === 'coupe') {
+      P(2, Math.floor(Wd / 2) - 2, L - 4, 1, '#f5f5f5');
+      P(2, Math.floor(Wd / 2) + 1, L - 4, 1, '#f5f5f5');
+    }
+  }
+  P(L - 2, 2, 1, 2, '#fff59d'); P(L - 2, Wd - 4, 1, 2, '#fff59d');
+  P(1, 2, 1, 2, '#e53935'); P(1, Wd - 4, 1, 2, '#e53935');
+}
+
+const CAR_STYLES: Record<CarKind, [CarStyle, string]> = {
+  strizh: ['hatch', '#d9a834'],
+  iskra: ['coupe', '#c63f3b'],
+  ural: ['pickup', '#3d8553'],
+  atlant: ['truck', '#3674b5'],
+};
+const TRAFFIC_COLORS = ['#c63f3b', '#3674b5', '#d9a834', '#d5dde6', '#3d8553', '#6b4f8f'];
+
+function renderExtraSprites(scene: Phaser.Scene) {
+  const O = '#18202c';
+  // Машины игрока (горизонтальная — перед вправо, вертикальная — перед вниз)
+  CAR_KINDS.forEach(kind => {
+    const d = CAR_DEFS[kind];
+    const L = Math.round(d.len / 2), Wd = Math.round(d.wid / 2);
+    const [style, col] = CAR_STYLES[kind];
+    makePixelBuilding(scene, `car-${kind}-h`, L + 1, Wd + 1, px => drawCarTop(px, L, Wd, style, col, false));
+    makePixelBuilding(scene, `car-${kind}-v`, Wd + 1, L + 1, px => drawCarTop(px, L, Wd, style, col, true));
+  });
+  // Городской трафик (седаны)
+  TRAFFIC_COLORS.forEach((col, i) => {
+    makePixelBuilding(scene, `traffic-${i}-h`, 18, 10, px => drawCarTop(px, 17, 9, i % 3 === 2 ? 'hatch' : 'sedan', col, false));
+    makePixelBuilding(scene, `traffic-${i}-v`, 10, 18, px => drawCarTop(px, 17, 9, i % 3 === 2 ? 'hatch' : 'sedan', col, true));
+  });
+
+  // Автосалон (140x80 арт-пикселей = 280x160 в мире)
+  makePixelBuilding(scene, 'dealerShop', 140, 80, px => {
+    px(0, 0, 140, 80, O);
+    px(1, 1, 138, 16, '#4a5a6c');
+    px(2, 2, 136, 1, '#8ca0b5');
+    px(2, 3, 136, 13, '#647589');
+    px(2, 3, 136, 1, '#4b5b6e');
+    for (let x = 8; x < 132; x += 30) { px(x, 5, 12, 8, O); px(x + 1, 6, 10, 3, '#b0becb'); px(x + 1, 9, 10, 3, '#738598'); px(x + 2, 6, 4, 4, '#25313e'); }
+    px(0, 17, 140, 1, O);
+    px(1, 18, 138, 12, '#0d47a1');
+    px(2, 19, 136, 1, '#42a5f5');
+    px(2, 28, 136, 1, '#0a3570');
+    px(0, 30, 140, 1, O);
+    px(1, 31, 138, 47, '#cfd8dc');
+    const panes: [number, number][] = [[4, 26], [32, 26], [80, 26], [108, 28]];
+    panes.forEach(([x, w]) => {
+      px(x, 33, w, 42, O);
+      px(x + 1, 34, w - 2, 40, '#2f4f6f');
+      px(x + 1, 34, w - 2, 1, '#5d86ad');
+      for (let k = 0; k < 3; k++) px(x + 3 + k * 7, 36 + k * 2, 2, 14, '#6caae0');
+    });
+    // Машины за стеклом витрины
+    px(8, 60, 18, 8, O); px(9, 61, 16, 6, '#c63f3b'); px(13, 62, 6, 4, '#253445');
+    px(36, 60, 18, 8, O); px(37, 61, 16, 6, '#eceff1'); px(41, 62, 6, 4, '#253445');
+    px(84, 60, 18, 8, O); px(85, 61, 16, 6, '#3d8553'); px(89, 62, 6, 4, '#253445');
+    px(112, 58, 22, 10, O); px(113, 59, 20, 8, '#3674b5'); px(113, 59, 13, 8, '#cfd8dc');
+    // Дверь
+    px(60, 46, 20, 33, O);
+    px(61, 47, 8, 31, '#355d82'); px(71, 47, 8, 31, '#355d82');
+    px(62, 48, 2, 12, '#7fb2e0'); px(72, 48, 2, 12, '#7fb2e0');
+    px(67, 60, 1, 5, '#eceff1'); px(72, 60, 1, 5, '#eceff1');
+    px(56, 43, 28, 3, '#90a4ae');
+    px(1, 78, 138, 1, '#25303d');
+  });
+
+  // Граффити на воротах гаражей (накладываются поверх закрытых ворот)
+  const tags: [string, string, number[][]][] = [
+    ['#ff4f9a', '#ffd84d', [[1, 4, 4, 2], [3, 2, 2, 7], [6, 3, 5, 2], [8, 3, 2, 6], [12, 2, 2, 7], [12, 7, 5, 2], [18, 3, 4, 2], [18, 5, 2, 4], [20, 8, 4, 1], [24, 2, 2, 7]]],
+    ['#4de8ff', '#ffffff', [[2, 6, 24, 2], [3, 3, 2, 4], [7, 2, 4, 2], [9, 4, 2, 4], [13, 3, 2, 5], [16, 2, 5, 2], [16, 4, 2, 4], [22, 3, 3, 4]]],
+    ['#8cff4d', '#1a1a2e', [[2, 2, 6, 6], [10, 3, 2, 6], [13, 3, 5, 2], [13, 6, 5, 2], [20, 2, 2, 7], [22, 5, 4, 2], [3, 9, 22, 1]]],
+  ];
+  tags.forEach(([c1, c2, strokes], i) => {
+    makePixelBuilding(scene, `graffiti-${i}`, 30, 12, px => {
+      strokes.forEach(([x, y, w, h]) => px(x - 1, y - 1, w + 2, h + 2, 'rgba(16,20,28,0.55)'));
+      strokes.forEach(([x, y, w, h]) => px(x, y, w, h, c1));
+      strokes.forEach(([x, y, w]) => px(x, y, Math.max(1, Math.floor(w / 2)), 1, c2));
+    });
+  });
+
+  // Остановка: навес, скамейка и столб с табличкой
+  makePixelBuilding(scene, 'busStop', 32, 20, px => {
+    px(2, 17, 26, 2, 'rgba(12,18,28,0.32)');
+    px(1, 0, 24, 5, O); px(2, 1, 22, 3, '#2f6f9f'); px(2, 1, 22, 1, '#5fa8d8');
+    px(2, 5, 2, 12, O); px(22, 5, 2, 12, O);
+    px(4, 5, 18, 6, '#9fc3d9'); px(5, 6, 3, 4, '#d7ecf7');
+    px(4, 11, 18, 4, O); px(5, 12, 16, 2, '#8d6e63'); px(5, 12, 16, 1, '#b08b78');
+    px(28, 2, 2, 16, O); px(26, 0, 6, 6, O); px(27, 1, 4, 4, '#1e88e5'); px(28, 2, 2, 2, '#ffffff');
+  });
+
+  // Выключенная голова фонаря (накрывает запечённый тёплый плафон)
+  makePixelBuilding(scene, 'lampOff', 6, 3, px => { px(0, 0, 6, 3, '#3b4351'); px(1, 0, 2, 1, '#566175'); }, 1);
+  // Лужа
+  makePixelBuilding(scene, 'puddle', 22, 9, px => {
+    px(3, 0, 16, 9, '#40648c'); px(1, 2, 20, 5, '#40648c');
+    px(4, 1, 14, 7, '#5f86b0'); px(2, 3, 18, 3, '#5f86b0');
+    px(6, 2, 6, 1, '#a9c8e8'); px(13, 5, 4, 1, '#8fb4d8');
+  });
+
+  // Голуби (смотрят вправо): стоит, клюёт, летит
+  const pigeon = (px: PxFn, peck: boolean) => {
+    px(1, 2, 5, 3, O); px(2, 2, 4, 2, '#8a96a6'); px(1, 3, 2, 1, '#5d6b7d');
+    if (peck) { px(5, 3, 3, 3, O); px(6, 4, 1, 1, '#4db6ac'); px(7, 5, 1, 1, '#ffcc80'); }
+    else { px(5, 0, 3, 3, O); px(5, 1, 2, 1, '#5d6b7d'); px(6, 2, 1, 1, '#4db6ac'); px(7, 1, 1, 1, '#ffcc80'); }
+    px(3, 5, 1, 1, '#e57373'); px(5, 5, 1, 1, '#e57373');
+  };
+  makePixelBuilding(scene, 'pigeon-0', 8, 6, px => pigeon(px, false));
+  makePixelBuilding(scene, 'pigeon-1', 8, 6, px => pigeon(px, true));
+  makePixelBuilding(scene, 'pigeon-fly', 10, 6, px => {
+    px(0, 0, 4, 3, O); px(1, 1, 3, 1, '#b0bcc9');
+    px(6, 0, 4, 3, O); px(6, 1, 3, 1, '#b0bcc9');
+    px(2, 2, 6, 3, O); px(3, 3, 4, 1, '#8a96a6'); px(8, 3, 2, 1, '#ffcc80');
+  });
+
+  // Собака и кошка (вид сбоку, морда вправо; 2 кадра шага)
+  const dog = (px: PxFn, step: boolean) => {
+    px(1, 1, 2, 2, O); px(1, 1, 1, 1, '#7a5236');
+    px(2, 3, 9, 4, O); px(3, 4, 7, 2, '#a1704b'); px(3, 4, 7, 1, '#c08a5e');
+    px(9, 1, 5, 4, O); px(10, 2, 3, 2, '#a1704b'); px(13, 3, 1, 1, '#18202c'); px(10, 1, 1, 2, '#7a5236');
+    const legs = step ? [3, 6, 8] : [4, 7, 9];
+    legs.forEach(x => px(x, 7, 1, 2, '#5c3d27'));
+    px(step ? 2 : 3, 7, 1, 2, '#5c3d27');
+  };
+  makePixelBuilding(scene, 'dog-0', 15, 9, px => dog(px, false));
+  makePixelBuilding(scene, 'dog-1', 15, 9, px => dog(px, true));
+  const cat = (px: PxFn, step: boolean) => {
+    px(0, 0, 2, 4, O); px(1, 1, 1, 2, '#d9822b');
+    px(1, 3, 8, 3, O); px(2, 4, 6, 1, '#e8a04f');
+    px(8, 1, 4, 4, O); px(9, 2, 2, 2, '#e8a04f'); px(8, 0, 1, 1, O); px(11, 0, 1, 1, O); px(10, 2, 1, 1, '#2e7d32');
+    (step ? [2, 5, 7] : [3, 6, 8]).forEach(x => px(x, 6, 1, 2, '#9c5a1c'));
+  };
+  makePixelBuilding(scene, 'cat-0', 12, 8, px => cat(px, false));
+  makePixelBuilding(scene, 'cat-1', 12, 8, px => cat(px, true));
+
+  // Мебель (вид сверху в стиле квартиры): размеры = половина размера в интерьере
+  const wood = '#a1887f', woodD = '#6d4c41', woodL = '#c8a898';
+  makePixelBuilding(scene, 'furn-sofa', 32, 14, px => {
+    px(0, 0, 32, 14, O); px(1, 1, 30, 4, '#00695c'); px(1, 5, 30, 8, '#26a69a');
+    px(1, 1, 3, 12, '#00796b'); px(28, 1, 3, 12, '#00796b');
+    px(5, 6, 10, 6, '#4db6ac'); px(17, 6, 10, 6, '#4db6ac'); px(5, 6, 10, 1, '#80cbc4'); px(17, 6, 10, 1, '#80cbc4');
+  });
+  makePixelBuilding(scene, 'furn-armchair', 14, 14, px => {
+    px(0, 0, 14, 14, O); px(1, 1, 12, 4, '#5d4037'); px(1, 5, 12, 8, '#8d6e63');
+    px(1, 1, 2, 12, '#6d4c41'); px(11, 1, 2, 12, '#6d4c41'); px(4, 6, 6, 6, '#a1887f'); px(4, 6, 6, 1, '#bcaaa4');
+  });
+  makePixelBuilding(scene, 'furn-plant', 10, 12, px => {
+    px(2, 7, 6, 5, O); px(3, 8, 4, 3, '#a0522d'); px(3, 8, 4, 1, '#c0703d');
+    px(1, 1, 8, 7, O); px(2, 2, 6, 5, '#2e7d32'); px(3, 0, 4, 3, O); px(4, 1, 2, 2, '#43a047');
+    px(2, 3, 2, 2, '#66bb6a'); px(6, 2, 2, 2, '#66bb6a'); px(4, 5, 2, 1, '#1b5e20');
+  });
+  makePixelBuilding(scene, 'furn-tv', 22, 10, px => {
+    px(0, 5, 22, 5, O); px(1, 6, 20, 3, woodD); px(1, 6, 20, 1, wood);
+    px(3, 0, 16, 6, O); px(4, 1, 14, 4, '#1c2a3a'); px(5, 1, 5, 2, '#3f6c9a'); px(10, 5, 2, 1, '#455a64');
+  });
+  makePixelBuilding(scene, 'furn-rug', 30, 20, px => {
+    px(0, 0, 30, 20, '#8e2424'); px(1, 1, 28, 18, '#c62828'); px(3, 3, 24, 14, '#ffcc80'); px(4, 4, 22, 12, '#b71c1c');
+    for (let x = 6; x < 25; x += 4) { px(x, 8, 2, 2, '#ffcc80'); px(x + 2, 10, 2, 2, '#ffcc80'); }
+    for (let y = 1; y < 19; y += 2) { px(0, y, 1, 1, '#ffe0b2'); px(29, y, 1, 1, '#ffe0b2'); }
+  });
+  makePixelBuilding(scene, 'furn-lamp', 7, 15, px => {
+    px(0, 0, 7, 5, O); px(1, 1, 5, 3, '#ffe082'); px(1, 1, 5, 1, '#fff8e1');
+    px(3, 5, 1, 7, '#455a64'); px(1, 12, 5, 3, O); px(2, 13, 3, 1, '#78909c');
+  });
+  makePixelBuilding(scene, 'furn-table', 25, 16, px => {
+    px(0, 0, 25, 12, O); px(1, 1, 23, 10, wood); px(1, 1, 23, 1, woodL); px(1, 10, 23, 1, woodD);
+    px(1, 12, 2, 4, O); px(22, 12, 2, 4, O);
+  });
+  makePixelBuilding(scene, 'furn-chair', 8, 10, px => {
+    px(0, 0, 8, 4, O); px(1, 1, 6, 2, woodD);
+    px(0, 4, 8, 4, O); px(1, 5, 6, 2, wood); px(0, 8, 2, 2, O); px(6, 8, 2, 2, O);
+  });
+  makePixelBuilding(scene, 'furn-bed', 22, 32, px => {
+    px(0, 0, 22, 32, O); px(1, 1, 20, 30, woodD); px(2, 2, 18, 28, '#eceff1');
+    px(3, 3, 7, 5, '#ffffff'); px(12, 3, 7, 5, '#ffffff'); px(3, 7, 7, 1, '#cfd8dc'); px(12, 7, 7, 1, '#cfd8dc');
+    px(2, 11, 18, 19, '#3f51b5'); px(2, 11, 18, 2, '#7986cb'); px(2, 19, 18, 1, '#303f9f');
+  });
+  makePixelBuilding(scene, 'furn-wardrobe', 30, 12, px => {
+    px(0, 0, 30, 12, O); px(1, 1, 28, 10, woodD); px(1, 1, 28, 2, wood);
+    px(2, 3, 12, 7, wood); px(16, 3, 12, 7, wood); px(13, 5, 1, 3, '#ffd54f'); px(16, 5, 1, 3, '#ffd54f');
+  });
+
+  // Интерьер автосалона: подиум, стойка менеджера, кадка
+  makePixelBuilding(scene, 'podium', 70, 34, px => {
+    px(0, 2, 70, 32, O); px(1, 3, 68, 30, '#b0bec5'); px(2, 4, 66, 28, '#dfe6ea');
+    px(2, 4, 66, 2, '#ffffff'); px(1, 30, 68, 3, '#78909c');
+    for (let x = 6; x < 66; x += 8) px(x, 31, 4, 1, '#fdd835');
+  });
+  makePixelBuilding(scene, 'dealerCounter', 70, 18, px => {
+    px(0, 0, 70, 18, O); px(1, 1, 68, 6, '#eceff1'); px(1, 1, 68, 1, '#ffffff');
+    px(1, 7, 68, 10, '#1565c0'); px(1, 7, 68, 1, '#42a5f5');
+    px(8, 2, 12, 4, '#263238'); px(9, 3, 10, 2, '#4fc3f7'); px(48, 2, 6, 4, '#ffd54f');
+  });
+
+  // Лесной дом: участок, стройка, готовый сруб (80x60 = 160x120 в мире)
+  makePixelBuilding(scene, 'cottagePlot', 80, 60, px => {
+    px(4, 10, 72, 46, '#5d4330'); px(6, 12, 68, 42, '#6d4c41');
+    for (let i = 0; i < 18; i++) px(8 + (i * 13) % 64, 14 + (i * 7) % 38, 3, 2, '#7d5a45');
+    px(14, 18, 52, 30, '#9e9e9e'); px(16, 20, 48, 26, '#6d4c41'); px(14, 18, 52, 1, '#cfd8dc');
+    [[4, 8], [74, 8], [4, 52], [74, 52], [39, 8]].forEach(([x, y]) => { px(x, y, 3, 6, O); px(x + 1, y, 1, 5, '#a1887f'); });
+    for (let x = 6; x < 74; x += 4) { px(x, 9, 2, 1, '#e0e0e0'); px(x, 54, 2, 1, '#e0e0e0'); }
+    px(56, 40, 20, 12, O); px(57, 41, 18, 8, '#ffcc80'); px(57, 41, 18, 1, '#ffe0b2'); px(65, 49, 2, 4, O);
+  });
+  makePixelBuilding(scene, 'cottageFrame', 80, 60, px => {
+    px(6, 14, 68, 42, '#5d4330');
+    px(10, 22, 60, 32, '#9e9e9e'); px(12, 24, 56, 28, '#6d4c41');
+    for (let y = 36; y < 52; y += 4) { px(10, y, 60, 3, O); px(11, y, 58, 2, '#8d6e63'); px(11, y, 58, 1, '#a1887f'); }
+    [[8, 10], [36, 10], [68, 10]].forEach(([x, y]) => { px(x, y, 4, 44, O); px(x + 1, y + 1, 2, 42, '#bcaaa4'); });
+    px(8, 10, 64, 3, O); px(9, 11, 62, 1, '#bcaaa4'); px(8, 26, 64, 2, O); px(9, 26, 62, 1, '#a1887f');
+    px(50, 40, 12, 10, O); px(51, 41, 10, 8, '#fdd835'); px(51, 44, 10, 1, '#18202c');
+  });
+  makePixelBuilding(scene, 'cottage', 80, 60, px => {
+    px(6, 56, 70, 3, 'rgba(12,18,28,0.34)');
+    px(4, 0, 72, 30, O);
+    px(5, 1, 70, 14, '#8f5349'); px(5, 15, 70, 14, '#6e3c34');
+    for (let y = 4; y < 28; y += 4) { px(5, y, 70, 1, '#4d2822'); for (let x = (y % 8 === 0 ? 9 : 13); x < 74; x += 8) px(x, y - 3, 1, 3, '#4d2822'); }
+    px(5, 14, 70, 2, '#bd7a6d');
+    px(56, 2, 8, 10, O); px(57, 3, 6, 8, '#7d534b'); px(58, 4, 4, 2, '#252e3a');
+    px(6, 30, 68, 28, O);
+    for (let y = 31; y < 57; y += 4) { px(7, y, 66, 3, '#8d6e63'); px(7, y, 66, 1, '#a1887f'); px(7, y + 3, 66, 1, '#5d4037'); }
+    [[12, 36], [56, 36]].forEach(([x, y]) => {
+      px(x, y, 12, 10, O); px(x + 1, y + 1, 10, 5, '#ffdf73'); px(x + 1, y + 6, 10, 3, '#f2a134');
+      px(x + 6, y + 1, 1, 8, '#4e342e'); px(x + 1, y + 5, 10, 1, '#4e342e'); px(x - 1, y + 10, 14, 1, '#6d4c41');
+    });
+    px(33, 38, 14, 20, O); px(34, 39, 12, 19, '#5d4037'); px(35, 40, 4, 17, '#6d4c41'); px(41, 40, 4, 17, '#6d4c41'); px(43, 48, 1, 2, '#fdd835');
+    px(31, 57, 18, 2, '#8d6e63');
+  });
+  makePixelBuilding(scene, 'fireplace', 36, 22, px => {
+    px(0, 0, 36, 22, O); px(1, 1, 34, 20, '#8d8d8d');
+    for (let y = 2; y < 20; y += 4) for (let x = (y % 8 === 2 ? 2 : 5); x < 34; x += 7) px(x, y, 5, 3, '#a8a8a8');
+    px(8, 7, 20, 14, O); px(9, 8, 18, 13, '#2a1d16');
+    px(11, 15, 14, 5, '#ff7043'); px(13, 12, 10, 5, '#ffa726'); px(15, 10, 6, 4, '#ffd54f'); px(16, 9, 3, 2, '#fff59d');
+    px(10, 19, 16, 2, '#5d4037');
+    px(0, 0, 36, 2, '#616161');
+  });
+}
 function artMatrix(w: number, h: number, spec: string): number[][] {
   const m = Array.from({ length: h }, () => Array<number>(w).fill(0));
   spec.split(' ').forEach(part => {
@@ -1324,6 +1722,13 @@ interface State {
   bows: number;
   axeLevel: number;
   bowBenches: BowBench[];
+  coopBoxes: number;
+  cars: CarState[];
+  furniture: FurnItem[];
+  flatLiving: boolean;
+  cottage: number;
+  cottageBuildMs: number;
+  cottageRooms: number;
 }
 
 function defaultState(): State {
@@ -1348,6 +1753,13 @@ function defaultState(): State {
     bows: 0,
     axeLevel: 0,
     bowBenches: [{ remainingMs: 0, ready: false }],
+    coopBoxes: 0,
+    cars: [],
+    furniture: [],
+    flatLiving: false,
+    cottage: 0,
+    cottageBuildMs: 0,
+    cottageRooms: 0,
   };
 }
 
@@ -1698,12 +2110,63 @@ function loadAndSanitizeState(overrideRaw?: unknown): { state: State; repaired: 
     } else if (o.daily !== undefined) {
       flag();
     }
+
+    base.coopBoxes = num('coopBoxes', 0, COOP_BOXES.length, 0, true);
+    base.flatLiving = bool('flatLiving', false);
+    base.cottage = num('cottage', 0, 2, 0, true);
+    base.cottageBuildMs = num('cottageBuildMs', 0, COTTAGE_A_MS, 0);
+    base.cottageRooms = num('cottageRooms', 0, COTTAGE_ROOM_PRICES.length, 0, true);
+    if (base.cottage !== 1) base.cottageBuildMs = 0;
+    else if (base.cottageBuildMs <= 0) base.cottage = 2;
+    if (base.cottage !== 2) base.cottageRooms = 0;
+    if (Array.isArray(o.cars)) {
+      const usedBoxes = new Set<number>();
+      for (const rc of o.cars.slice(0, COOP_BOXES.length)) {
+        if (!rc || typeof rc !== 'object' || Array.isArray(rc)) { flag(); continue; }
+        const c = rc as Record<string, unknown>;
+        const kind = c.kind as CarKind;
+        const box = c.box;
+        if (!CAR_KINDS.includes(kind) || typeof box !== 'number' || !Number.isInteger(box) || box < 0 || box >= base.coopBoxes || usedBoxes.has(box)) { flag(); continue; }
+        usedBoxes.add(box);
+        const dir: HeroDir = c.dir === 'up' || c.dir === 'left' || c.dir === 'right' ? c.dir : 'down';
+        const okPos = typeof c.x === 'number' && Number.isFinite(c.x) && typeof c.y === 'number' && Number.isFinite(c.y);
+        const trunk = sanitizeStock(c.trunk, flag);
+        const cap = CAR_DEFS[kind].trunk;
+        let tw = KEYS.reduce((a, k) => a + trunk[k], 0);
+        for (const k of KEYS) { if (tw <= cap) break; const cut = Math.min(trunk[k], tw - cap); trunk[k] -= cut; tw -= cut; }
+        base.cars.push({
+          kind, box, trunk,
+          out: okPos && c.out === true,
+          x: okPos ? Phaser.Math.Clamp(c.x as number, 0, CITY_W) : COOP_BOXES[box].x,
+          y: okPos ? Phaser.Math.Clamp(c.y as number, 0, CITY_AREA_H) : COOP_BOXES[box].y,
+          dir,
+        });
+      }
+    } else if (o.cars !== undefined) {
+      flag();
+    }
+    if (Array.isArray(o.furniture)) {
+      const maxCx = COTTAGE_INT.w + COTTAGE_ROOM_W * base.cottageRooms;
+      for (const rf of o.furniture.slice(0, 300)) {
+        if (!rf || typeof rf !== 'object' || Array.isArray(rf)) { flag(); continue; }
+        const f = rf as Record<string, unknown>;
+        const kind = f.kind as FurnKind;
+        const home = f.home === 'cottage' ? 'cottage' : f.home === 'flat' ? 'flat' : null;
+        if (!FURN_KINDS.includes(kind) || !home || typeof f.x !== 'number' || !Number.isFinite(f.x) || typeof f.y !== 'number' || !Number.isFinite(f.y)) { flag(); continue; }
+        if (home === 'cottage' && base.cottage !== 2) { flag(); continue; }
+        base.furniture.push(home === 'flat'
+          ? { kind, home, x: Phaser.Math.Clamp(f.x, 0, 1), y: Phaser.Math.Clamp(f.y, 0, 1) }
+          : { kind, home, x: Phaser.Math.Clamp(f.x, 0, maxCx), y: Phaser.Math.Clamp(f.y, 0, COTTAGE_INT.h) });
+      }
+    } else if (o.furniture !== undefined) {
+      flag();
+    }
   } else if (raw !== null) {
     flag();
   }
 
-  // разовая миграция устаревшего BOX_KEY
-  if (!hasBoxesInSave) {
+  // разовая миграция устаревшего BOX_KEY (только веб: в Telegram localStorage не используется)
+  if (!hasBoxesInSave && !isTgMiniApp) {
     const boxesParsed = safeParse(BOX_KEY);
     if (boxesParsed.error) flag();
     if (Array.isArray(boxesParsed.data)) {
@@ -2645,6 +3108,9 @@ function ensureSprites(scene: Phaser.Scene) {
   renderScrapSprites(scene, 1);
   HEAVY_SPRITES.forEach((m, i) => renderPixelArt(scene, m, SPRITE_PALETTE, `heavy-${i}`, 2));
   renderBuildingSprites(scene);
+  renderExtraSprites(scene);
+  NPC_PALETTES.forEach((pal, i) => renderHeroVariant(scene, `npc-${i}`, pal));
+  renderHeroVariant(scene, 'npc-mgr', NPC_MANAGER_PALETTE);
   // 14: зелёный, 15: голубой, 16: красный, 17: светлое дерево
   const palette = [...SPRITE_PALETTE, 0x2e7d32, 0x81d4fa, 0xc62828, 0xa1887f];
   Object.entries(ART).forEach(([key, [w, h, spec]]) => renderPixelArt(scene, artMatrix(w, h, spec), palette, key, 2));
@@ -2898,6 +3364,218 @@ let fbCloudReady = false;
 const isEmptyProgress = (s: State) =>
   s.level <= 1 && s.money < 1 && s.stats.kg === 0 && s.workers === 0 && !s.bowUnlocked && s.stats.treesChopped === 0;
 
+// ---------- Telegram CloudStorage: два слота (A/B) + указатель sc_head ----------
+// Сначала пишутся все чанки в неактивный слот, затем — sc_prev и sc_head. Если запись оборвалась,
+// sc_head продолжает указывать на целый старый слот. Хэш в sc_head проверяется при чтении.
+type SyncStatus = 'idle' | 'saving' | 'saved' | 'offline' | 'error' | 'conflict';
+interface TgHead { s: 'a' | 'b'; n: number; r: number; t: number; h: string }
+let tgHead: TgHead | null = null;
+let tgConflictHead: TgHead | null = null;
+let tgConflictPaused = false;
+let tgPendingJson: string | null = null;
+let tgPendingForce = false;
+let tgDoneCbs: (() => void)[] = [];
+let tgInFlight = false;
+let tgRetryDelay = 0;
+let tgSyncStatus: SyncStatus = 'idle';
+const tgStatusListeners = new Set<(s: SyncStatus) => void>();
+const TG_OP_TIMEOUT = 8000;
+
+function setTgStatus(s: SyncStatus) {
+  if (tgSyncStatus === s) return;
+  tgSyncStatus = s;
+  tgStatusListeners.forEach(cb => { try { cb(s); } catch { /* ignore */ } });
+}
+
+function saveHash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16) + ':' + s.length;
+}
+
+function tgSet(key: string, value: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const cs = tg?.CloudStorage;
+    if (!cs?.setItem) { reject(new Error('no CloudStorage')); return; }
+    let done = false;
+    const timer = window.setTimeout(() => { if (!done) { done = true; reject(new Error(`timeout ${key}`)); } }, TG_OP_TIMEOUT);
+    try {
+      cs.setItem(key, value, (err, ok) => {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        if (err || ok === false) reject(new Error(`setItem ${key}: ${String(err || 'false')}`));
+        else resolve();
+      });
+    } catch (e) { done = true; window.clearTimeout(timer); reject(e); }
+  });
+}
+
+function tgGet(keys: string[]): Promise<Record<string, string>> {
+  return new Promise((resolve, reject) => {
+    const cs = tg?.CloudStorage;
+    if (!cs?.getItems) { reject(new Error('no CloudStorage')); return; }
+    let done = false;
+    const timer = window.setTimeout(() => { if (!done) { done = true; reject(new Error('timeout getItems')); } }, TG_OP_TIMEOUT);
+    try {
+      cs.getItems(keys, (err, vals) => {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        if (err || !vals) reject(new Error(`getItems: ${String(err || 'empty')}`));
+        else resolve(vals);
+      });
+    } catch (e) { done = true; window.clearTimeout(timer); reject(e); }
+  });
+}
+
+function parseTgHead(raw: string | undefined): TgHead | null {
+  if (!raw) return null;
+  try {
+    const h = JSON.parse(raw) as Partial<TgHead>;
+    if ((h.s === 'a' || h.s === 'b') && typeof h.n === 'number' && h.n > 0 && h.n <= CLOUD_MAX_CHUNKS
+      && typeof h.r === 'number' && h.r >= 0 && typeof h.h === 'string') {
+      return { s: h.s, n: Math.floor(h.n), r: Math.floor(h.r), t: typeof h.t === 'number' ? h.t : 0, h: h.h };
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
+async function tgReadSlot(head: TgHead): Promise<string | null> {
+  const keys = Array.from({ length: head.n }, (_, i) => `sc_${head.s}${i}`);
+  const vals = await tgGet(keys);
+  let raw = '';
+  for (const k of keys) {
+    const part = vals[k];
+    if (typeof part !== 'string' || !part) return null;
+    raw += part;
+  }
+  if (saveHash(raw) !== head.h) return null;
+  try {
+    const json = decodeSave(raw);
+    JSON.parse(json);
+    return json;
+  } catch { return null; }
+}
+
+/** Загрузка: актуальный слот → предыдущий слот → старый формат st_*. Бросает ошибку, если данные есть, но прочитать их нельзя. */
+async function tgLoadCloud(): Promise<{ json: string | null; head: TgHead | null }> {
+  const meta = await tgGet(['sc_head', 'sc_prev', 'st_n']);
+  const head = parseTgHead(meta.sc_head);
+  if (head) {
+    const cur = await tgReadSlot(head);
+    if (cur) return { json: cur, head };
+    const prev = parseTgHead(meta.sc_prev);
+    if (prev) {
+      const old = await tgReadSlot(prev);
+      if (old) return { json: old, head };
+    }
+    throw new Error('both slots unreadable');
+  }
+  const n = Number(meta.st_n) || 0;
+  if (n > 0) {
+    const keys = Array.from({ length: Math.min(n, CLOUD_MAX_CHUNKS) }, (_, i) => `st_${i}`);
+    const vals = await tgGet(keys);
+    let raw = '';
+    for (const k of keys) raw += vals[k] ?? '';
+    const json = decodeSave(raw);
+    JSON.parse(json);
+    return { json, head: null };
+  }
+  return { json: null, head: null };
+}
+
+function scheduleTgFlush(delay: number) {
+  if (cloudPushTimer) window.clearTimeout(cloudPushTimer);
+  cloudPushTimer = window.setTimeout(() => { cloudPushTimer = undefined; void tgFlush(); }, Math.max(0, delay));
+}
+
+async function tgFlush() {
+  if (tgInFlight || !tgPendingJson) return;
+  if (tgConflictPaused && !tgPendingForce) return;
+  const json = tgPendingJson;
+  const forceWrite = tgPendingForce;
+  const cbs = tgDoneCbs;
+  tgPendingJson = null;
+  tgPendingForce = false;
+  tgDoneCbs = [];
+  tgInFlight = true;
+  cloudLastPushAt = Date.now();
+  setTgStatus('saving');
+  const requeue = () => {
+    if (!tgPendingJson) tgPendingJson = json;
+    tgPendingForce = tgPendingForce || forceWrite;
+    tgDoneCbs = [...cbs, ...tgDoneCbs];
+  };
+  try {
+    const encoded = encodeSave(json);
+    const needed = Math.ceil(encoded.length / CLOUD_CHUNK);
+    if (needed > CLOUD_MAX_CHUNKS) {
+      setTgStatus('error');
+      cbs.forEach(cb => cb());
+      return;
+    }
+    const before = parseTgHead((await tgGet(['sc_head'])).sc_head);
+    const knownRev = tgHead?.r ?? 0;
+    const conflict = async (other: TgHead | null) => {
+      requeue();
+      tgConflictPaused = true;
+      tgConflictHead = other;
+      setTgStatus('conflict');
+      let cloudState: unknown = null;
+      if (other) {
+        const otherJson = await tgReadSlot(other).catch(() => null);
+        if (otherJson) { try { cloudState = JSON.parse(otherJson); } catch { /* ignore */ } }
+      }
+      window.dispatchEvent(new CustomEvent('sc-save-conflict', { detail: { source: 'tg', cloudState, cloudUpdatedAt: other?.t } }));
+    };
+    if (!forceWrite && (before?.r ?? 0) !== knownRev) { await conflict(before); return; }
+    const slot: 'a' | 'b' = before?.s === 'a' ? 'b' : 'a';
+    await Promise.all(Array.from({ length: needed }, (_, i) =>
+      tgSet(`sc_${slot}${i}`, encoded.slice(i * CLOUD_CHUNK, (i + 1) * CLOUD_CHUNK))));
+    const after = parseTgHead((await tgGet(['sc_head'])).sc_head);
+    if (!forceWrite && (after?.r ?? 0) !== (before?.r ?? 0)) { await conflict(after); return; }
+    const next: TgHead = { s: slot, n: needed, r: (after?.r ?? 0) + 1, t: Date.now(), h: saveHash(encoded) };
+    if (after) await tgSet('sc_prev', JSON.stringify(after));
+    await tgSet('sc_head', JSON.stringify(next));
+    tgHead = next;
+    tgRetryDelay = 0;
+    if (forceWrite) { tgConflictPaused = false; tgConflictHead = null; }
+    setTgStatus(tgPendingJson ? 'saving' : 'saved');
+    cbs.forEach(cb => cb());
+  } catch {
+    requeue();
+    tgRetryDelay = tgRetryDelay ? Math.min(60000, tgRetryDelay * 2) : 2000;
+    setTgStatus(navigator.onLine === false ? 'offline' : 'error');
+    scheduleTgFlush(tgRetryDelay * (0.75 + Math.random() * 0.5));
+    return;
+  } finally {
+    tgInFlight = false;
+  }
+  if (tgPendingJson && (!tgConflictPaused || tgPendingForce)) scheduleTgFlush(3000);
+}
+
+if (isTgMiniApp) {
+  window.addEventListener('online', () => {
+    if (tgPendingJson && !tgConflictPaused) { tgRetryDelay = 0; scheduleTgFlush(300); }
+  });
+}
+
+/** Разрешение конфликта Telegram-сейва: принять чужую ревизию как известную и продолжить сохранения. */
+function tgResolveConflict(choice: 'cloud' | 'local', localJson: string) {
+  tgHead = tgConflictHead;
+  tgConflictHead = null;
+  tgConflictPaused = false;
+  tgRetryDelay = 0;
+  if (choice === 'cloud') {
+    tgPendingJson = null;
+    tgDoneCbs = [];
+    setTgStatus('saved');
+  }
+  tgPendingJson = localJson;
+  scheduleTgFlush(0);
+}
+
 function cloudPush(json: string, force = false, onDone?: () => void, bypassGuard = false) {
   if (!isTgMiniApp || !tg?.CloudStorage?.setItem) {
     onDone?.();
@@ -2908,32 +3586,13 @@ function cloudPush(json: string, force = false, onDone?: () => void, bypassGuard
     onDone?.();
     return;
   }
-  const cs = tg.CloudStorage;
-  const send = () => {
-    cloudLastPushAt = Date.now();
-    cloudPushTimer = undefined;
-    const encoded = encodeSave(json);
-    const needed = Math.ceil(encoded.length / CLOUD_CHUNK);
-    if (needed > CLOUD_MAX_CHUNKS) {
-      onDone?.();
-      return;
-    }
-    let pending = needed;
-    const onChunk = () => {
-      if (--pending <= 0) {
-        cs.setItem!('st_n', String(needed), () => onDone?.());
-      }
-    };
-    for (let i = 0; i < needed; i++) {
-      cs.setItem!(`st_${i}`, encoded.slice(i * CLOUD_CHUNK, (i + 1) * CLOUD_CHUNK), onChunk);
-    }
-  };
-  if (force || Date.now() - cloudLastPushAt >= 3000) {
-    if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = undefined; }
-    send();
-  } else if (!cloudPushTimer) {
-    cloudPushTimer = window.setTimeout(send, 3000);
-  }
+  tgPendingJson = json;
+  if (onDone) tgDoneCbs.push(onDone);
+  if (bypassGuard) tgPendingForce = true;
+  if (tgConflictPaused && !tgPendingForce) return;
+  if (tgInFlight) return;
+  if (force || Date.now() - cloudLastPushAt >= 3000) scheduleTgFlush(0);
+  else if (!cloudPushTimer) scheduleTgFlush(3000 - (Date.now() - cloudLastPushAt));
 }
 
 function saveState(forceCloud = false): boolean {
@@ -3119,6 +3778,22 @@ class Main extends Phaser.Scene {
     this.forestTrees = [];
     this.bowBenchObjs = [];
     this.cityBusLabel = undefined;
+    this.driving = -1;
+    this.carSpeed = 0;
+    this.carWarnAt = 0;
+    this.activeCarIdx = -1;
+    this.carSprites = [];
+    this.coopImgs = [];
+    this.coopLabels = [];
+    this.dealerSolids = [];
+    this.cottageSolids = [];
+    this.podiumPos = [];
+    this.cottageObjs = [];
+    this.cottageImg = undefined;
+    this.cottageLbl = undefined;
+    this.cottageSolid = undefined;
+    this.cottageWallCount = 0;
+    this.cottagePassages = [];
     this.miniImg = undefined;
     this.miniMode = '';
     this.miniNorth = undefined;
@@ -3261,6 +3936,8 @@ class Main extends Phaser.Scene {
     });
     this.buildExtras();
     this.buildForest();
+    this.buildCarsWorld();
+    this.buildCottageWorld();
     this.initMultiplayer();
     this.layoutUI();
     this.time.addEvent({ delay: 600, loop: true, callback: () => {
@@ -3299,7 +3976,7 @@ class Main extends Phaser.Scene {
 
   updateHammerBtn() {
     if (!this.hammerEl) return;
-    const show = this.place === 'flat' && !this.menuOpen && !this.settingsOpen && !this.pauseOpen;
+    const show = (this.place === 'flat' || (this.place === 'cottage' && state.cottage === 2)) && !this.menuOpen && !this.settingsOpen && !this.pauseOpen;
     this.hammerEl.style.display = show ? 'flex' : 'none';
     if (!show) return;
     this.hammerEl.className = this.placing ? 'hammer-btn cancel' : 'hammer-btn';
@@ -3511,7 +4188,9 @@ class Main extends Phaser.Scene {
     const barCol = pct >= 100 ? '#ff5252' : pct >= 75 ? '#ffca28' : '#69f0ae';
     const evSec = this.activeEvent ? Math.ceil(this.eventMs / 1000) : 0;
     const enSec = state.energyMs > 0 ? Math.ceil(state.energyMs / 1000) : 0;
-    const snap = `C|${Math.floor(state.money)}|${workerRate().toFixed(1)}|${bw}/${state.capacity}|${KEYS.map(k => this.bag[k]).join(',')}|${this.activeEvent ?? ''}:${evSec}|${enSec}|${this.onlineCount}`;
+    const dc = this.driving >= 0 ? state.cars[this.driving] : undefined;
+    const dcW = dc ? stockW(dc.trunk) : 0;
+    const snap = `C|${Math.floor(state.money)}|${workerRate().toFixed(1)}|${bw}/${state.capacity}|${KEYS.map(k => this.bag[k]).join(',')}|${this.activeEvent ?? ''}:${evSec}|${enSec}|${this.onlineCount}|${dc ? dc.kind + dcW : ''}`;
     if (snap !== this.lastHudSnap) {
       this.lastHudSnap = snap;
       const enPct = enSec > 0 ? Math.min(100, Math.round((state.energyMs / ENERGY_DURATION_MS) * 100)) : 0;
@@ -3521,6 +4200,7 @@ class Main extends Phaser.Scene {
         `<span class="hud-pill money">${uiIcon('coins', 15)}${fmtUsd(state.money)}</span>` +
         `<span class="hud-pill rate">+$${workerRate().toFixed(1)}/с</span>` +
         `<span class="hud-bag">${uiIcon('bag', 14)}${bw}/${state.capacity} кг<span class="hud-bag-bar"><i style="width:${pct}%;background:${barCol}"></i></span></span>` +
+        (dc ? `<span class="hud-pill" style="color:#ffcc80;border-color:#8d6e63">${uiIcon('bag', 13, '#ffcc80')}Багажник ${dcW}/${CAR_DEFS[dc.kind].trunk} кг</span>` : '') +
         `<span class="hud-pill" style="color:#80deea;border-color:#26a69a"><i style="width:7px;height:7px;border-radius:50%;background:#69f0ae;display:inline-block"></i>Онлайн: ${this.onlineCount}</span>` +
         (enSec > 0 ? `<span class="hud-buff en"><span class="hud-buff-row">${uiIcon('bolt', 12)}${enSec}с</span><span class="hud-buff-bar"><i style="width:${enPct}%;background:#ffa726"></i></span></span>` : '') +
         (this.activeEvent ? `<span class="hud-buff ev"><span class="hud-buff-row">${uiIcon(evIco, 12)}${CITY_EVENTS[this.activeEvent].hud} ${evSec}с</span><span class="hud-buff-bar"><i style="width:${evPct}%;background:#b388ff"></i></span></span>` : '') +
@@ -3570,6 +4250,7 @@ class Main extends Phaser.Scene {
     this.touchUI = undefined;
     this.updateNight();
     if (this.place === 'flat') this.frameFlat();
+    if (isInterior(this.place)) this.frameInterior();
     const inWorld = (this.place === 'city' || this.place === 'forest') && !this.menuOpen && !this.settingsOpen && !this.pauseOpen;
     const inPlay = !this.menuOpen && !this.settingsOpen && !this.pauseOpen && this.place !== 'lift' && this.place !== 'hall';
     if (this.hudRoot) this.hudRoot.style.display = inWorld ? 'flex' : 'none';
@@ -3848,14 +4529,34 @@ class Main extends Phaser.Scene {
     floor(0, S, bx, H - S, 0xb39ac4);
     floor(bx, S, 90, H - S, 0xa1887f);
     floor(bx + 90, S, W - bx - 90, H - S, 0x9fd3dc);
+    // гостиная-пристройка слева (локальные x от -E до 0, только верхняя половина)
+    const E = this.flatLivingE();
+    const ld = Math.round(S / 2 - 35);
+    this.flatLivingDoorY = ld + 35;
+    if (E) {
+      floor(-E, 0, E, S, 0xc49a6c);
+      g.fillStyle(0xb38a5e);
+      for (let yy = 12; yy < S; yy += 14) g.fillRect(-E, yy, E, 2);
+      for (let yy = 12, n = 0; yy < S; yy += 14, n++) g.fillRect(-E + ((n * 37) % (E - 20)) + 10, yy - 12, 2, 12);
+      floor(-8, ld, 8, 70, 0xa1887f);
+    }
 
     const kd = Math.round(S * 0.35), d = S + Math.round((H - S) * 0.3);
-    [[-8, -8, W + 16, 8], [-8, 0, 8, H], [W, 0, 8, H], [-8, H, bx + 27, 8], [bx + 71, H, W - bx - 63, 8],
+    [[-8 - E, -8, W + 16 + E, 8],
+      ...(E ? [[-8, 0, 8, ld], [-8, ld + 70, 8, S - ld - 66], [-8, S, 8, H - S], [-E - 8, 0, 8, S + 4], [-E - 8, S - 4, E, 8]] : [[-8, 0, 8, H]]),
+      [W, 0, 8, H], [-8, H, bx + 27, 8], [bx + 71, H, W - bx - 63, 8],
       [0, S - 4, bx + 10, 8], [bx + 80, S - 4, W - bx - 80, 8], [L - 4, 0, 8, kd], [L - 4, kd + 75, 8, S - kd - 75],
       [bx - 4, S, 8, d - S], [bx - 4, d + 70, 8, H - d - 70], [bx + 86, S, 8, d - S], [bx + 86, d + 70, 8, H - d - 70]].forEach(r => {
       g.fillStyle(0x37474f).fillRect(r[0], r[1], r[2], r[3]);
       this.flatRects.push(r);
     });
+    if (E) {
+      // окна гостиной и пустота под ней (туда не пройти)
+      g.fillStyle(0x90caf9).fillRect(-E + 28, -7, 40, 5).fillRect(-E + 92, -7, 40, 5);
+      g.fillStyle(0xe3f2fd).fillRect(-E + 30, -6, 12, 2).fillRect(-E + 94, -6, 12, 2);
+      this.flatRects.push([-E - 8, S + 4, E, H - S + 4]);
+    }
+    this.flatWallCount = this.flatRects.length;
     g.fillStyle(0x5d4037).fillRect(bx + 19, H - 4, 52, 12);
 
     this.flatPlan = [];
@@ -3892,16 +4593,26 @@ class Main extends Phaser.Scene {
       this.shelfPos.push(pos);
       item('shelf', pos.x - 20, pos.y - 14, 40, 28);
     });
+    // мебель (доли всей ширины вместе с гостиной); ковёр не мешает ходить и лежит под мебелью
+    state.furniture.forEach(f => {
+      if (f.home !== 'flat') return;
+      const d = FURN[f.kind];
+      const pos = this.resolveFurnSpot(f.x * (W + E) - E, f.y * H, W, H, d.w, d.h, !d.solid);
+      if (d.solid) item(`furn-${f.kind}`, pos.x - d.w / 2, pos.y - d.h / 2, d.w, d.h);
+      else this.flatPlan.push({ key: `furn-${f.kind}`, x: pos.x - d.w / 2, y: pos.y - d.h / 2, w: d.w, h: d.h, d: 2.5 });
+    });
   }
 
-  flatPlan: { key: string; x: number; y: number; w: number; h: number }[] = [];
+  flatPlan: { key: string; x: number; y: number; w: number; h: number; d?: number }[] = [];
+  flatWallCount = 0;
+  flatLivingDoorY = 0;
   flatArt: Phaser.GameObjects.Image[] = [];
   benchGhost?: Phaser.GameObjects.Image;
 
   placeFlatArt(k: number) {
     this.flatPlan.forEach((f, i) => {
       const img = this.flatArt[i] ??= this.add.image(0, 0, f.key).setOrigin(0, 0).setDepth(3);
-      img.setTexture(f.key).setPosition(FLAT.x + f.x * k, FLAT.y + f.y * k).setDisplaySize(f.w * k, f.h * k).setVisible(true);
+      img.setTexture(f.key).setPosition(FLAT.x + f.x * k, FLAT.y + f.y * k).setDisplaySize(f.w * k, f.h * k).setDepth(f.d ?? 3).setVisible(true);
     });
     this.flatArt.slice(this.flatPlan.length).forEach(img => img.setVisible(false));
   }
@@ -3955,11 +4666,14 @@ class Main extends Phaser.Scene {
   }
 
   frameFlat() {
+    const E = this.flatLivingE();
     const sw = this.scale.width - 16, sh = this.scale.height - 112;
-    const k = Math.max(0.3, Math.min(sw / 496, sh / 456));
-    const W = Math.max(480, sw / k - 16), H = Math.max(440, sh / k - 16);
-    const px = Phaser.Math.Clamp((this.hero.x - FLAT.x) / FLAT.w, 0.04, 0.96);
-    const py = Phaser.Math.Clamp((this.hero.y - FLAT.y) / FLAT.h, 0.04, 0.96);
+    const k = Math.max(0.3, Math.min(sw / (496 + E), sh / 456));
+    const W = Math.max(480, sw / k - 16 - E), H = Math.max(440, sh / k - 16);
+    const fa = this.flatArea();
+    const px = Phaser.Math.Clamp((this.hero.x - fa.x) / fa.w, 0.04, 0.96);
+    const py = Phaser.Math.Clamp((this.hero.y - fa.y) / fa.h, 0.04, 0.96);
+    FLAT.x = FLAT_X0 + E * k;
     this.drawFlat(W, H);
     this.flatG.setPosition(FLAT.x, FLAT.y).setScale(k);
     this.placeFlatArt(k);
@@ -3997,13 +4711,14 @@ class Main extends Phaser.Scene {
       z.setPosition(FLAT.x + pos.x * k, FLAT.y + pos.y * k).setScale(k);
     });
     this.updateBenchZone();
-    this.hero.setPosition(FLAT.x + px * FLAT.w, FLAT.y + py * FLAT.h).setScale(this.flatScale);
+    const fb = this.flatArea();
+    this.hero.setPosition(fb.x + px * fb.w, fb.y + py * fb.h).setScale(this.flatScale);
     if (this.blocked(this.hero.x, this.hero.y, 10 * this.flatScale)) {
       this.hero.setPosition(FLAT.x + (this.hallX + 45) * k, FLAT.y + FLAT.h - 40 * k);
     }
     const cam = this.cameras.main;
     cam.stopFollow();
-    cam.centerOn(FLAT.x + FLAT.w / 2, FLAT.y + FLAT.h / 2);
+    cam.centerOn(fb.x + fb.w / 2, fb.y + fb.h / 2);
   }
 
   enterFlat() {
@@ -4182,6 +4897,9 @@ class Main extends Phaser.Scene {
         this.closeInventory();
         return;
       }
+      const ex = this.extraHint();
+      if (ex) { ex.act(); return; }
+      if (this.driving >= 0) return;
       if (this.nearCityBus()) {
         if (state.bowUnlocked) this.enterForest();
         else this.openModal('busUnlock');
@@ -4220,7 +4938,7 @@ class Main extends Phaser.Scene {
       window.addEventListener('keydown', (e: KeyboardEvent) => {
         if (e.repeat || !this.scene.isActive()) return;
         if (e.code === 'KeyB') {
-          if (this.place !== 'flat' || this.menuOpen || this.settingsOpen || this.pauseOpen || this.invOpen) return;
+          if ((this.place !== 'flat' && this.place !== 'cottage') || this.menuOpen || this.settingsOpen || this.pauseOpen || this.invOpen) return;
           if (this.placing) { this.cancelPlacing(); return; }
           if (this.buildMenuOpen) this.closeBuildMenu();
           else this.openBuildMenu();
@@ -4260,7 +4978,7 @@ class Main extends Phaser.Scene {
 
   modal = 'tree';
   orderTab = false;
-  placing: null | 'bench' | 'shelf' = null;
+  placing: null | PlaceKind = null;
   buildMenuOpen = false;
   buildEl!: HTMLDivElement;
   benchPreview!: Phaser.GameObjects.Graphics;
@@ -4283,6 +5001,10 @@ class Main extends Phaser.Scene {
     this.joyVec = { x: 0, y: 0 };
     this.resetJoyVisual();
     if (kind === 'tree') this.renderTree();
+    else if (kind === 'car') this.renderCarModal();
+    else if (kind === 'coopBuy') this.renderCoopBuy();
+    else if (kind === 'dealerCar') this.renderDealerCar();
+    else if (kind === 'cottageBuild') this.renderCottageBuild();
     else if (kind === 'monitor') this.renderMonitor();
     else if (kind === 'kiosk') this.renderKiosk();
     else if (kind === 'parkKiosk') this.renderParkKiosk();
@@ -4781,6 +5503,724 @@ class Main extends Phaser.Scene {
     }
   }
 
+  // ---------- Машины, ГСК «Мотор» и автосалон ----------
+  driving = -1; // индекс машины в state.cars, за рулём которой игрок
+  carSpeed = 0;
+  carWarnAt = 0;
+  activeCarIdx = -1;
+  dealerSel: CarKind = 'strizh';
+  carSprites: Phaser.GameObjects.Image[] = [];
+  coopImgs: Phaser.GameObjects.Image[] = [];
+  coopLabels: Phaser.GameObjects.Text[] = [];
+  dealerSolids: Phaser.Geom.Rectangle[] = [];
+  cottageSolids: Phaser.Geom.Rectangle[] = [];
+  podiumPos: { x: number; y: number; kind: CarKind }[] = [];
+
+  interiorRect() {
+    if (this.place === 'cottage') return this.cottageRect();
+    return DEALER_INT;
+  }
+
+  cottageRect() {
+    return { x: COTTAGE_INT.x, y: COTTAGE_INT.y, w: COTTAGE_INT.w + COTTAGE_ROOM_W * state.cottageRooms, h: COTTAGE_INT.h };
+  }
+
+  // Камера в интерьере: если комната меньше экрана — по центру, иначе следует за героем
+  frameInterior() {
+    const r = this.interiorRect();
+    const sw = this.scale.width, sh = this.scale.height;
+    const bw = Math.max(r.w + 40, sw), bh = Math.max(r.h + 40, sh);
+    this.cameras.main.setBounds(r.x + r.w / 2 - bw / 2, r.y + r.h / 2 - bh / 2, bw, bh);
+  }
+
+  drawCarLot(ctx: CanvasRenderingContext2D | null, addSolids: boolean, kind: 'dealer' | 'coop', ix: number, iy: number, iw: number, ih: number) {
+    if (addSolids) {
+      if (kind === 'dealer') this.addCitySolid(new Phaser.Geom.Rectangle(DEALER_RECT.x, DEALER_RECT.y, DEALER_RECT.w, DEALER_RECT.h - 4));
+      else COOP_BOXES.forEach(b => this.addCitySolid(new Phaser.Geom.Rectangle(b.x - 44, b.y - 32, 88, 56)));
+    }
+    if (!ctx) return;
+    ctx.fillStyle = '#4e5866'; ctx.fillRect(ix, iy, iw, ih);
+    if (kind === 'dealer') {
+      // площадка перед салоном с разметкой и дорожкой к дверям
+      const y0 = DEALER_RECT.y + DEALER_RECT.h;
+      ctx.fillStyle = '#d5dde6';
+      for (let x = ix + 16; x < ix + iw - 12; x += 44) ctx.fillRect(x, y0 + 8, 2, iy + ih - y0 - 16);
+      ctx.fillStyle = '#18202c'; ctx.fillRect(DEALER_DOOR.x - 24, y0, 48, iy + ih - y0);
+      ctx.fillStyle = '#8592a3'; ctx.fillRect(DEALER_DOOR.x - 22, y0, 44, iy + ih - y0);
+      ctx.fillStyle = 'rgba(42,52,66,0.25)';
+      for (let y = y0 + 10; y < iy + ih; y += 10) ctx.fillRect(DEALER_DOOR.x - 22, y, 44, 2);
+    } else {
+      // проезд между рядами боксов с разметкой
+      const top = COOP_BOXES[0].y + 24, bot = COOP_BOXES[2].y - 32;
+      ctx.fillStyle = '#5a6472'; ctx.fillRect(ix, top, iw, bot - top);
+      ctx.fillStyle = '#d9c25a';
+      const mid = Math.round((top + bot) / 2);
+      for (let x = ix + 8; x < ix + iw - 8; x += 28) ctx.fillRect(x, mid - 1, 14, 2);
+      ctx.fillStyle = '#6b7480';
+      COOP_BOXES.forEach(b => ctx.fillRect(b.x - 48, b.y + 22, 96, 8));
+    }
+  }
+
+  buildCarsWorld() {
+    const d = DEALER_RECT;
+    this.add.image(d.x + d.w / 2, d.y + d.h / 2, 'dealerShop').setDepth(3.4);
+    this.add.text(d.x + d.w / 2, d.y + 48, 'АВТОСАЛОН «ЛОМ-АВТО»', {
+      fontSize: '13px', fontStyle: 'bold', color: '#e3f2fd', stroke: '#0a2350', strokeThickness: 3,
+    }).setOrigin(0.5).setDepth(3.45);
+    this.add.text(COOP_RECT.x + COOP_RECT.w / 2, COOP_BOXES[0].y + 6, 'ГСК\n«МОТОР»', {
+      fontSize: '9px', fontStyle: 'bold', align: 'center', color: '#ffe082', stroke: '#121820', strokeThickness: 3,
+    }).setOrigin(0.5).setDepth(3.6);
+    COOP_BOXES.forEach(b => {
+      this.coopImgs.push(this.add.image(b.x, b.y - 4, 'garageClosed').setDepth(3.5));
+      this.coopLabels.push(this.add.text(b.x, b.y - 38, '', {
+        fontSize: '9px', fontStyle: 'bold', color: '#ffffff', stroke: '#121820', strokeThickness: 3,
+      }).setOrigin(0.5).setDepth(3.6));
+    });
+    this.buildDealerInterior();
+    this.refreshCars();
+  }
+
+  buildDealerInterior() {
+    const R = DEALER_INT, g = this.add.graphics().setDepth(0);
+    g.fillStyle(0x0c1016).fillRect(R.x - 2000, R.y - 2000, R.w + 4000, R.h + 4000);
+    // светлый плиточный пол шоурума
+    for (let ty = 96; ty < R.h; ty += 32) for (let tx = 0; tx < R.w; tx += 32) {
+      g.fillStyle(((tx + ty) / 32) % 2 === 0 ? 0xd7dde4 : 0xc3cbd4).fillRect(R.x + tx, R.y + ty, 32, 32);
+    }
+    // стена с витринами и вывеской
+    g.fillStyle(0x18202c).fillRect(R.x, R.y, R.w, 96);
+    g.fillStyle(0x3d4b5c).fillRect(R.x + 2, R.y + 2, R.w - 4, 90);
+    for (let wx = 24; wx < R.w - 60; wx += 120) {
+      g.fillStyle(0x18202c).fillRect(R.x + wx, R.y + 34, 96, 50);
+      g.fillStyle(0x6d94b8).fillRect(R.x + wx + 2, R.y + 36, 92, 46);
+      g.fillStyle(0x9fc1de).fillRect(R.x + wx + 6, R.y + 40, 18, 6).fillRect(R.x + wx + 6, R.y + 48, 8, 4);
+      g.fillStyle(0x18202c).fillRect(R.x + wx + 47, R.y + 36, 2, 46);
+    }
+    g.fillStyle(0x0d47a1).fillRect(R.x + 2, R.y + 6, R.w - 4, 22);
+    g.fillStyle(0x42a5f5).fillRect(R.x + 2, R.y + 6, R.w - 4, 2);
+    g.fillStyle(0x8a96a3).fillRect(R.x, R.y + 92, R.w, 4);
+    // боковые стены, нижняя стена с дверным проёмом и коврик
+    const dx = R.w / 2;
+    g.fillStyle(0x18202c).fillRect(R.x, R.y + 96, 12, R.h - 96).fillRect(R.x + R.w - 12, R.y + 96, 12, R.h - 96);
+    g.fillRect(R.x, R.y + R.h - 10, dx - 44, 10).fillRect(R.x + dx + 44, R.y + R.h - 10, R.w - dx - 44, 10);
+    g.fillStyle(0x3d4b5c).fillRect(R.x + 2, R.y + 96, 8, R.h - 96).fillRect(R.x + R.w - 10, R.y + 96, 8, R.h - 96);
+    g.fillStyle(0x5d4037).fillRect(R.x + dx - 34, R.y + R.h - 26, 68, 16);
+    g.fillStyle(0x795548).fillRect(R.x + dx - 30, R.y + R.h - 22, 60, 8);
+    this.add.text(R.x + R.w / 2, R.y + 17, 'АВТОСАЛОН «ЛОМ-АВТО»', {
+      fontSize: '14px', fontStyle: 'bold', color: '#e3f2fd', stroke: '#0a2350', strokeThickness: 3,
+    }).setOrigin(0.5).setDepth(1);
+    const Rect = Phaser.Geom.Rectangle;
+    this.dealerSolids = [
+      new Rect(R.x, R.y, R.w, 100),
+      new Rect(R.x, R.y, 12, R.h), new Rect(R.x + R.w - 12, R.y, 12, R.h),
+      new Rect(R.x, R.y + R.h - 10, dx - 44, 10), new Rect(R.x + dx + 44, R.y + R.h - 10, R.w - dx - 44, 10),
+    ];
+    // стойка менеджера
+    const cx = R.x + 540, cy = R.y + 170;
+    this.add.sprite(cx, cy - 26, 'npc-mgr', 0).setDepth(3);
+    this.add.image(cx, cy, 'dealerCounter').setDepth(4);
+    this.dealerSolids.push(new Rect(cx - 70, cy - 40, 140, 58));
+    // подиумы с машинами
+    const spots: [number, number][] = [[150, 190], [370, 190], [150, 330], [370, 330]];
+    this.podiumPos = [];
+    CAR_KINDS.forEach((k, i) => {
+      const x = R.x + spots[i][0], y = R.y + spots[i][1], cd = CAR_DEFS[k];
+      this.add.image(x, y, 'podium').setDepth(2);
+      this.add.image(x, y - 4, `car-${k}-h`).setDepth(3);
+      this.add.text(x, y + 44, `${cd.name} · ${fmtUsd(cd.price)}`, {
+        fontSize: '10px', fontStyle: 'bold', color: '#263238', backgroundColor: '#eceff1', padding: { x: 4, y: 1 },
+      }).setOrigin(0.5).setDepth(3);
+      this.podiumPos.push({ x, y, kind: k });
+      this.dealerSolids.push(new Rect(x - 70, y - 30, 140, 62));
+    });
+  }
+
+  refreshCoop() {
+    COOP_BOXES.forEach((_, i) => {
+      const car = state.cars.find(c => c.box === i);
+      const owned = i < state.coopBoxes;
+      this.coopImgs[i]?.setTexture(owned && car?.out ? 'garageOpen' : 'garageClosed');
+      const lbl = this.coopLabels[i];
+      if (!lbl) return;
+      lbl.setText(owned ? `№${i + 1} · ${car ? CAR_DEFS[car.kind].name.toUpperCase() : 'ВАШ'}` : `№${i + 1} · ${fmtUsd(COOP_BOX_PRICES[i])}`)
+        .setColor(owned ? '#69f0ae' : '#ffd54f');
+    });
+  }
+
+  refreshCars() {
+    this.carSprites.forEach(s => s.destroy());
+    this.carSprites = state.cars.map(c => this.add.image(c.x, c.y, `car-${c.kind}-v`).setDepth(9));
+    state.cars.forEach((_, i) => this.placeCarSprite(i));
+    if (this.driving >= state.cars.length) { this.driving = -1; this.carSpeed = 0; this.hero.setVisible(true); }
+    this.refreshCoop();
+  }
+
+  placeCarSprite(i: number) {
+    const c = state.cars[i], s = this.carSprites[i];
+    if (!c || !s) return;
+    const key = `car-${c.kind}-${c.dir === 'left' || c.dir === 'right' ? 'h' : 'v'}`;
+    if (s.texture.key !== key) s.setTexture(key);
+    s.setFlip(c.dir === 'left', c.dir === 'up').setPosition(c.x, c.y);
+    if (s.visible !== c.out) s.setVisible(c.out);
+  }
+
+  freeCoopBox() {
+    for (let i = 0; i < state.coopBoxes; i++) if (!state.cars.some(c => c.box === i)) return i;
+    return -1;
+  }
+
+  nearCoopBox() {
+    if (this.place !== 'city' || this.driving >= 0) return -1;
+    return COOP_BOXES.findIndex(b => this.hero.y > b.y && Math.abs(this.hero.x - b.x) < 46 && this.hero.y - b.y < 80);
+  }
+
+  nearParkedCar() {
+    if (this.place !== 'city' || this.driving >= 0) return -1;
+    let best = -1, bestD = 22;
+    state.cars.forEach((c, i) => {
+      if (!c.out) return;
+      const [hw, hh] = carHalf(c.kind, c.dir);
+      const d = Math.hypot(Math.max(0, Math.abs(this.hero.x - c.x) - hw), Math.max(0, Math.abs(this.hero.y - c.y) - hh));
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    return best;
+  }
+
+  nearDealerDoor() {
+    return this.place === 'city' && this.driving < 0 && Math.abs(this.hero.x - DEALER_DOOR.x) < 40 &&
+      this.hero.y > DEALER_DOOR.y - 6 && this.hero.y < DEALER_DOOR.y + 46;
+  }
+
+  // Подсказки и действия по E для машин, ГСК и автосалона (null — рядом ничего нет)
+  extraHint(): { label: string; x: number; y: number; act: () => void } | null {
+    const hx = this.hero.x, hy = this.hero.y;
+    if (this.place === 'city') {
+      if (this.driving >= 0) {
+        const car = state.cars[this.driving];
+        if (!car || this.carSpeed > 30) return null;
+        const b = COOP_BOXES[car.box];
+        if (b && Math.abs(hx - b.x) < 50 && hy > b.y + 24 && hy < b.y + 150) {
+          return { label: '[E] Загнать в бокс', x: b.x, y: b.y - 40, act: () => this.parkCar() };
+        }
+        return { label: '[E] Выйти из машины', x: hx, y: hy - carHalf(car.kind, car.dir)[1] - 14, act: () => this.exitCar() };
+      }
+      const ci = this.nearParkedCar();
+      if (ci >= 0) {
+        const c = state.cars[ci];
+        return { label: `[E] ${CAR_DEFS[c.kind].name}`, x: c.x, y: c.y - carHalf(c.kind, c.dir)[1] - 14, act: () => { this.activeCarIdx = ci; this.openModal('car'); } };
+      }
+      const bi = this.nearCoopBox();
+      if (bi >= 0) {
+        const b = COOP_BOXES[bi], n = bi + 1, y = b.y - 40;
+        if (bi < state.coopBoxes) {
+          const idx = state.cars.findIndex(c => c.box === bi);
+          if (idx >= 0 && !state.cars[idx].out) {
+            return { label: `[E] Бокс №${n} · ${CAR_DEFS[state.cars[idx].kind].name}`, x: b.x, y, act: () => { this.activeCarIdx = idx; this.openModal('car'); } };
+          }
+          if (idx >= 0) return { label: `Бокс №${n} · машина в городе`, x: b.x, y, act: () => this.showToast('Машина стоит в городе.\nПодъедьте к боксу и нажмите E, чтобы загнать её.') };
+          return { label: `Бокс №${n} · пустой`, x: b.x, y, act: () => this.showToast('Бокс пустой. Машину можно купить в автосалоне по соседству.') };
+        }
+        if (bi === state.coopBoxes) return { label: `[E] Купить бокс №${n} · ${fmtUsd(COOP_BOX_PRICES[bi])}`, x: b.x, y, act: () => this.openModal('coopBuy') };
+        return { label: `Бокс №${n} · сначала №${state.coopBoxes + 1}`, x: b.x, y, act: () => this.showToast('Боксы в ГСК продаются по порядку.') };
+      }
+      if (this.nearDealerDoor()) return { label: '[E] Автосалон', x: DEALER_DOOR.x, y: DEALER_DOOR.y - 26, act: () => this.enterDealer() };
+    } else if (this.place === 'dealer') {
+      const p = this.podiumPos.find(q => Math.abs(hx - q.x) < 86 && Math.abs(hy - q.y) < 64);
+      if (p) {
+        const cd = CAR_DEFS[p.kind];
+        return { label: `[E] ${cd.name} · ${fmtUsd(cd.price)}`, x: p.x, y: p.y - 46, act: () => { this.dealerSel = p.kind; this.openModal('dealerCar'); } };
+      }
+      const mx = DEALER_INT.x + 540, my = DEALER_INT.y + 170;
+      if (Math.abs(hx - mx) < 90 && hy > my && hy - my < 70) {
+        return { label: '[E] Менеджер', x: mx, y: my - 66, act: () => this.showToast('Менеджер: «Выбирайте машину на подиуме.\nДля покупки нужен свой бокс в ГСК «Мотор» — он справа от салона.»') };
+      }
+    }
+
+    if (this.place === 'forest') {
+      const c = COTTAGE_POS;
+      if (Math.abs(hx - c.x) < 70 && hy > c.y + 30 && hy < c.y + 120) {
+        if (state.cottage === 0) return { label: '[E] Участок под дом', x: c.x, y: c.y - 70, act: () => this.openModal('cottageBuild') };
+        if (state.cottage === 1) {
+          return { label: `Стройка · ${fmtMinSec(state.cottageBuildMs)}`, x: c.x, y: c.y - 70, act: () => this.showToast(`Дом строится, осталось ${fmtMinSec(state.cottageBuildMs)}.`) };
+        }
+        return { label: '[E] Войти в дом', x: c.x, y: c.y - 70, act: () => this.enterCottage() };
+      }
+    }
+    return null;
+  }
+
+  // ---------- Лесной дом ----------
+  cottageObjs: Phaser.GameObjects.GameObject[] = [];
+  cottageImg?: Phaser.GameObjects.Image;
+  cottageLbl?: Phaser.GameObjects.Text;
+  cottageSolid?: Phaser.Geom.Rectangle;
+  cottageWallCount = 0;
+  cottagePassages: Phaser.Geom.Rectangle[] = [];
+
+  buildCottageWorld() {
+    const c = COTTAGE_POS;
+    this.cottageImg = this.add.image(c.x, c.y, 'cottagePlot').setDepth(3.5);
+    this.cottageLbl = this.add.text(c.x, c.y - 74, '', {
+      fontSize: '12px', fontStyle: 'bold', color: '#ffe0b2', stroke: '#121820', strokeThickness: 3, align: 'center',
+    }).setOrigin(0.5).setDepth(4.6);
+    this.cottageSolid = new Phaser.Geom.Rectangle(0, 0, 0, 0);
+    this.forestSolids.push(this.cottageSolid);
+    this.refreshCottage();
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => { if (state.cottage === 1) this.refreshCottage(); } });
+  }
+
+  refreshCottage() {
+    if (!this.cottageImg || !this.cottageLbl || !this.cottageSolid) return;
+    const c = COTTAGE_POS, st = state.cottage;
+    const key = st === 0 ? 'cottagePlot' : st === 1 ? 'cottageFrame' : 'cottage';
+    if (this.cottageImg.texture.key !== key) this.cottageImg.setTexture(key);
+    const txt = st === 0 ? 'УЧАСТОК ПОД ДОМ' : st === 1 ? `СТРОЙКА · ${fmtMinSec(state.cottageBuildMs)}` : 'ЛЕСНОЙ ДОМ';
+    if (this.cottageLbl.text !== txt) this.cottageLbl.setText(txt);
+    if (st === 0) this.cottageSolid.setTo(0, 0, 0, 0);
+    else this.cottageSolid.setTo(c.x - 76, c.y - 50, 152, 94);
+    // если дом вырос прямо на герое — ставим его к крыльцу
+    if (this.place === 'forest' && st > 0 && this.blocked(this.hero.x, this.hero.y)) this.hero.setPosition(c.x, c.y + 84);
+  }
+
+  renderCottageBuild() {
+    if (state.cottage !== 0) { this.closeInventory(); return; }
+    const win = this.panel('Лесной дом');
+    win.style.width = 'min(420px, 94vw)';
+    const intro = win.appendChild(document.createElement('div'));
+    intro.style.cssText = 'margin:4px 0 8px;font-size:13px;line-height:1.45';
+    intro.textContent = `Свой дом в лесу: камин, место под мебель, потом можно пристроить до ${COTTAGE_ROOM_PRICES.length} комнат.`;
+    const have = win.appendChild(document.createElement('div'));
+    have.style.cssText = 'margin:0 0 8px;font-size:12px;color:#b0bec5';
+    have.textContent = `У вас: ${state.wood} древесины · ${fmtUsd(state.money)}`;
+    const option = (title: string, text: string, label: string, can: boolean, act: () => void) => {
+      const box = win.appendChild(document.createElement('div'));
+      box.style.cssText = 'margin:8px 0;padding:8px 10px;border:1px solid #455a64;border-radius:6px;text-align:left';
+      const t = box.appendChild(document.createElement('b'));
+      t.textContent = title;
+      const d = box.appendChild(document.createElement('div'));
+      d.style.cssText = 'font-size:12px;margin:3px 0 4px;color:#cfd8dc';
+      d.textContent = text;
+      const b = this.btn(box, label, act, '#2e7d32');
+      if (!can) { b.disabled = true; b.style.opacity = '0.45'; }
+    };
+    const mins = Math.round(COTTAGE_A_MS / 60000);
+    option('Вариант А — из своего дерева', `${COTTAGE_WOOD} древесины + ${fmtUsd(COTTAGE_A_PRICE)}, стройка ${mins} мин.`,
+      'Строить', state.wood >= COTTAGE_WOOD && state.money >= COTTAGE_A_PRICE, () => {
+        if (state.cottage !== 0 || state.wood < COTTAGE_WOOD || state.money < COTTAGE_A_PRICE) return;
+        state.wood -= COTTAGE_WOOD;
+        state.money -= COTTAGE_A_PRICE;
+        state.cottage = 1;
+        state.cottageBuildMs = COTTAGE_A_MS;
+        audio.benchStart();
+        haptics.impact('medium');
+        this.closeInventory();
+        this.refreshCottage();
+        this.showToast(`Стройка началась! Дом будет готов через ${mins} мин.`);
+        this.save();
+      });
+    option('Вариант Б — под ключ', `${fmtUsd(COTTAGE_B_PRICE)}, сразу и без древесины.`,
+      'Купить', state.money >= COTTAGE_B_PRICE, () => {
+        if (state.cottage !== 0 || state.money < COTTAGE_B_PRICE) return;
+        state.money -= COTTAGE_B_PRICE;
+        state.cottage = 2;
+        state.cottageBuildMs = 0;
+        audio.buy();
+        haptics.notify('success');
+        this.closeInventory();
+        this.refreshCottage();
+        this.showToast('Дом готов! Заходите — внутри можно ставить мебель (B).');
+        this.save();
+      });
+  }
+
+  buildCottageInterior() {
+    this.cottageObjs.forEach(o => o.destroy());
+    this.cottageObjs = [];
+    const R = this.cottageRect(), TOP = 84, MID = 242, rooms = state.cottageRooms;
+    const Rect = Phaser.Geom.Rectangle;
+    const g = this.add.graphics().setDepth(0);
+    this.cottageObjs.push(g);
+    g.fillStyle(0x0c1016).fillRect(R.x - 2000, R.y - 2000, R.w + 4000, R.h + 4000);
+    // дощатый пол
+    g.fillStyle(0xa47148).fillRect(R.x, R.y + TOP, R.w, R.h - TOP);
+    g.fillStyle(0x8d5f3a);
+    for (let y = TOP + 14; y < R.h; y += 16) g.fillRect(R.x, R.y + y, R.w, 2);
+    for (let y = TOP, n = 0; y < R.h; y += 16, n++) for (let x = (n % 2) * 40; x < R.w; x += 80) g.fillRect(R.x + x, R.y + y, 2, 16);
+    // бревенчатая стена
+    g.fillStyle(0x18202c).fillRect(R.x, R.y, R.w, TOP);
+    for (let y = 2; y < TOP - 4; y += 12) {
+      g.fillStyle(0x6d4c41).fillRect(R.x + 2, R.y + y, R.w - 4, 10);
+      g.fillStyle(0x8d6e63).fillRect(R.x + 2, R.y + y, R.w - 4, 2);
+    }
+    g.fillStyle(0x4e342e).fillRect(R.x, R.y + TOP - 4, R.w, 4);
+    const win = (wx: number) => {
+      g.fillStyle(0x18202c).fillRect(R.x + wx, R.y + 22, 44, 40);
+      g.fillStyle(0x4f7fa8).fillRect(R.x + wx + 2, R.y + 24, 40, 36);
+      g.fillStyle(0x9fc1de).fillRect(R.x + wx + 5, R.y + 27, 10, 4);
+      g.fillStyle(0x5d4037).fillRect(R.x + wx + 21, R.y + 24, 2, 36).fillRect(R.x + wx + 2, R.y + 41, 40, 2);
+    };
+    win(40); win(276);
+    for (let i = 0; i < rooms; i++) { const x0 = COTTAGE_INT.w + COTTAGE_ROOM_W * i; win(x0 + 40); win(x0 + 136); }
+    // боковые стены, нижняя с дверью, перегородки между комнатами с проёмами
+    g.fillStyle(0x4e342e);
+    g.fillRect(R.x, R.y + TOP, 10, R.h - TOP).fillRect(R.x + R.w - 10, R.y + TOP, 10, R.h - TOP);
+    g.fillRect(R.x, R.y + R.h - 10, 140, 10).fillRect(R.x + 220, R.y + R.h - 10, R.w - 220, 10);
+    this.cottageSolids = [
+      new Rect(R.x, R.y, R.w, TOP + 2),
+      new Rect(R.x, R.y, 12, R.h), new Rect(R.x + R.w - 12, R.y, 12, R.h),
+      new Rect(R.x, R.y + R.h - 10, 140, 10), new Rect(R.x + 220, R.y + R.h - 10, R.w - 220, 10),
+    ];
+    this.cottagePassages = [new Rect(R.x + 140, R.y + R.h - 64, 80, 64)];
+    for (let i = 0; i < rooms; i++) {
+      const x0 = R.x + COTTAGE_INT.w + COTTAGE_ROOM_W * i;
+      g.fillRect(x0 - 4, R.y + TOP, 8, MID - 40 - TOP).fillRect(x0 - 4, R.y + MID + 40, 8, R.h - MID - 40);
+      this.cottageSolids.push(new Rect(x0 - 4, R.y + TOP, 8, MID - 40 - TOP), new Rect(x0 - 4, R.y + MID + 40, 8, R.h - MID - 40));
+      this.cottagePassages.push(new Rect(x0 - 34, R.y + MID - 40, 68, 80));
+    }
+    g.fillStyle(0x5d4037).fillRect(R.x + 146, R.y + R.h - 26, 68, 16);
+    g.fillStyle(0x795548).fillRect(R.x + 150, R.y + R.h - 22, 60, 8);
+    // камин у стены главной комнаты
+    this.cottageObjs.push(this.add.image(R.x + 180, R.y + TOP - 6, 'fireplace').setDepth(3));
+    this.cottageSolids.push(new Rect(R.x + 144, R.y, 72, TOP + 16));
+    this.cottageWallCount = this.cottageSolids.length;
+    // мебель дома (абсолютные координаты относительно интерьера)
+    state.furniture.forEach(f => {
+      if (f.home !== 'cottage') return;
+      const d = FURN[f.kind], x = R.x + f.x, y = R.y + f.y;
+      this.cottageObjs.push(this.add.image(x, y, `furn-${f.kind}`).setDepth(d.solid ? 3 : 2.5));
+      if (d.solid) this.cottageSolids.push(new Rect(x - d.w / 2, y - d.h / 2, d.w, d.h));
+    });
+  }
+
+  enterCottage() {
+    if (state.cottage !== 2) return;
+    this.closeInventory();
+    this.closeBuildMenu();
+    this.cancelPlacing();
+    this.place = 'cottage';
+    this.clearVfx();
+    this.treeHpBg?.setVisible(false);
+    this.treeHpFill?.setVisible(false);
+    this.buildCottageInterior();
+    this.hero.setPosition(COTTAGE_INT.x + 180, COTTAGE_INT.y + COTTAGE_INT.h - 34).setScale(1);
+    this.cameras.main.startFollow(this.hero, true, 0.1, 0.1);
+    this.layoutUI();
+    this.cameras.main.fadeIn(180, 12, 16, 20);
+    this.applySnow();
+  }
+
+  leaveCottage() {
+    this.closeInventory();
+    this.closeBuildMenu();
+    this.cancelPlacing();
+    this.place = 'forest';
+    this.clearVfx();
+    this.cameras.main.setBounds(FOREST.x, FOREST.y, FOREST.w, FOREST.h).startFollow(this.hero, true, 0.1, 0.1);
+    this.hero.setPosition(COTTAGE_POS.x, COTTAGE_POS.y + 84).setScale(1);
+    this.cameras.main.fadeIn(180, 12, 16, 20);
+    this.applySnow();
+    this.layoutUI();
+  }
+
+  buyCottageRoom() {
+    const n = state.cottageRooms;
+    if (state.cottage !== 2 || n >= COTTAGE_ROOM_PRICES.length) return;
+    const price = COTTAGE_ROOM_PRICES[n];
+    if (state.money < price) { this.showToast('Недостаточно денег'); return; }
+    state.money -= price;
+    state.cottageRooms = n + 1;
+    audio.buy();
+    haptics.impact('medium');
+    this.closeBuildMenu();
+    if (this.place === 'cottage') { this.buildCottageInterior(); this.layoutUI(); }
+    this.showToast(`Комната ${n + 2} пристроена — проход в правой стене.`);
+    this.save();
+  }
+
+  cottageBuildCats(startPlacing: (k: PlaceKind, label: string) => void) {
+    const n = state.cottageRooms;
+    const roomItem = n < COTTAGE_ROOM_PRICES.length
+      ? { name: `Комната ${n + 2} — ${fmtUsd(COTTAGE_ROOM_PRICES[n])}`, desc: 'Пристраивается справа, вход через проём в стене.', can: state.money >= COTTAGE_ROOM_PRICES[n], act: () => this.buyCottageRoom() }
+      : { name: 'Все комнаты построены', desc: `В доме ${n + 1} комнаты.`, can: false, act: () => undefined };
+    return [
+      { title: 'Комнаты', items: [roomItem] },
+      {
+        title: 'Мебель',
+        items: FURN_KINDS.map(fk => {
+          const d = FURN[fk], have = state.furniture.filter(f => f.home === 'cottage' && f.kind === fk).length;
+          return {
+            name: `${d.name} — ${fmtUsd(d.price)}` + (have ? ` (есть: ${have})` : ''),
+            desc: d.solid ? 'Ставится в любую комнату дома.' : 'Не мешает ходить, на него можно ставить мебель.',
+            can: state.money >= d.price && state.furniture.length < 300,
+            act: () => startPlacing(fk, `«${d.name}»`),
+          };
+        }),
+      },
+    ];
+  }
+
+  cottageCanPlace(x: number, y: number, kind: FurnKind) {
+    const d = FURN[kind], hw = d.w / 2, hh = d.h / 2, R = this.cottageRect();
+    if (x - hw < R.x || x + hw > R.x + R.w || y - hh < R.y || y + hh > R.y + R.h) return false;
+    const I = Phaser.Geom.Intersects.RectangleToRectangle;
+    const spot = new Phaser.Geom.Rectangle(x - hw, y - hh, d.w, d.h);
+    const list = kind === 'rug' ? this.cottageSolids.slice(0, this.cottageWallCount) : this.cottageSolids;
+    if (list.some(s => I(spot, s)) || this.cottagePassages.some(s => I(spot, s))) return false;
+    return !I(spot, new Phaser.Geom.Rectangle(this.hero.x - 15, this.hero.y - 15, 30, 30));
+  }
+
+  updateCottagePreview(wx: number, wy: number) {
+    const kind = this.placing;
+    if (!kind || !isFurnKind(kind)) return;
+    const d = FURN[kind], ok = this.cottageCanPlace(wx, wy, kind), tex = `furn-${kind}`;
+    const g = this.benchPreview.clear().setVisible(true);
+    this.benchGhost ??= this.add.image(0, 0, tex).setDepth(14);
+    this.benchGhost.setTexture(tex).setPosition(wx, wy).setDisplaySize(d.w, d.h).setAlpha(0.6).setTint(ok ? 0xffffff : 0xff5252).setVisible(true);
+    g.lineStyle(2, ok ? 0x00e676 : 0xff5252, 0.95).strokeRoundedRect(wx - d.w / 2, wy - d.h / 2, d.w, d.h, 5);
+  }
+
+  placeInCottage(wx: number, wy: number) {
+    const kind = this.placing;
+    if (!kind) return;
+    if (!isFurnKind(kind)) { this.cancelPlacing(); return; }
+    this.updateCottagePreview(wx, wy);
+    if (!this.cottageCanPlace(wx, wy, kind)) { this.showToast('Здесь занято'); return; }
+    const d = FURN[kind];
+    if (state.money < d.price) { this.showToast('Недостаточно денег'); return; }
+    state.money -= d.price;
+    state.furniture.push({ kind, home: 'cottage', x: Math.round(wx - COTTAGE_INT.x), y: Math.round(wy - COTTAGE_INT.y) });
+    audio.buy();
+    this.cancelPlacing();
+    this.buildCottageInterior();
+    this.save();
+  }
+
+  enterDealer() {
+    if (this.driving >= 0) return;
+    this.closeInventory();
+    this.closeBuildMenu();
+    this.cancelPlacing();
+    this.place = 'dealer';
+    this.clearVfx();
+    this.hero.setPosition(DEALER_INT.x + DEALER_INT.w / 2, DEALER_INT.y + DEALER_INT.h - 34).setScale(1);
+    this.cameras.main.startFollow(this.hero, true, 0.1, 0.1);
+    this.layoutUI();
+    this.cameras.main.fadeIn(180, 12, 16, 20);
+    this.applySnow();
+  }
+
+  leaveDealer() {
+    this.closeInventory();
+    this.place = 'city';
+    this.clearVfx();
+    this.cameras.main.setBounds(0, 0, this.W, this.H).startFollow(this.hero, true, 0.1, 0.1);
+    this.hero.setPosition(DEALER_DOOR.x, DEALER_DOOR.y + 30).setScale(1);
+    this.cameras.main.fadeIn(180, 12, 16, 20);
+    this.applySnow();
+    this.layoutUI();
+  }
+
+  enterCar(i: number) {
+    const car = state.cars[i];
+    if (!car || !car.out || this.place !== 'city') return;
+    this.closeInventory();
+    this.driving = i;
+    this.carSpeed = 0;
+    this.hero.setPosition(car.x, car.y).setVisible(false);
+    this.placeCarSprite(i);
+    const d = CAR_DEFS[car.kind];
+    this.showToast(`${d.name}: багажник ${stockW(car.trunk)}/${d.trunk} кг.\nМагнит в машине не работает — наезжайте на лом.`);
+    haptics.impact('light');
+  }
+
+  takeCarOut(i: number) {
+    const car = state.cars[i];
+    if (!car || car.out) return;
+    const b = COOP_BOXES[car.box];
+    const [hw, hh] = carHalf(car.kind, 'down');
+    const x = b.x, y = b.y + 32 + hh + 4;
+    if (this.blocked(x, y, hw, hh)) { this.showToast('Выезд из бокса загорожен.'); return; }
+    car.out = true; car.x = x; car.y = y; car.dir = 'down';
+    this.refreshCoop();
+    this.enterCar(i);
+    this.save();
+  }
+
+  exitCar(force = false) {
+    const i = this.driving, car = state.cars[i];
+    if (!car) { this.driving = -1; this.carSpeed = 0; this.hero.setVisible(true); return; }
+    if (!force && this.carSpeed > 30) return;
+    const [hw, hh] = carHalf(car.kind, car.dir);
+    const horiz = car.dir === 'left' || car.dir === 'right';
+    const cand: [number, number][] = horiz
+      ? [[car.x, car.y + hh + 16], [car.x, car.y - hh - 16], [car.x - hw - 16, car.y], [car.x + hw + 16, car.y]]
+      : [[car.x + hw + 16, car.y], [car.x - hw - 16, car.y], [car.x, car.y + hh + 16], [car.x, car.y - hh - 16]];
+    const spot = cand.find(([x, y]) => x > 10 && x < this.W - 10 && y > 10 && y < this.H - 10 && !this.blocked(x, y, 10));
+    if (!spot && !force) { this.showToast('Здесь не выйти — мешает стена.'); return; }
+    car.out = true;
+    this.driving = -1;
+    this.carSpeed = 0;
+    const [sx, sy] = spot ?? [HOUSE_DOOR.x, HOUSE_DOOR.y + 45];
+    this.hero.setPosition(sx, sy).setVisible(true);
+    this.placeCarSprite(i);
+    this.save();
+  }
+
+  parkCar() {
+    const i = this.driving, car = state.cars[i];
+    if (!car) return;
+    const b = COOP_BOXES[car.box];
+    const spot = ([[b.x, b.y + 46], [b.x - 60, b.y + 46], [b.x + 60, b.y + 46], [b.x, b.y + 90]] as [number, number][])
+      .find(([x, y]) => !this.blocked(x, y, 10));
+    if (!spot) { this.showToast('Перед боксом нет места, чтобы выйти.'); return; }
+    car.out = false; car.x = b.x; car.y = b.y; car.dir = 'down';
+    this.driving = -1;
+    this.carSpeed = 0;
+    this.hero.setPosition(spot[0], spot[1]).setVisible(true);
+    this.placeCarSprite(i);
+    this.refreshCoop();
+    this.showToast(`${CAR_DEFS[car.kind].name} в боксе №${car.box + 1}.`);
+    this.save();
+  }
+
+  // Езда по осям: 4 направления, поворот только если машина помещается в новом положении
+  updateDriving(vx: number, vy: number, dt: number) {
+    const i = this.driving, car = state.cars[i];
+    if (!car || !car.out) { this.driving = -1; this.carSpeed = 0; this.hero.setVisible(true); return; }
+    const def = CAR_DEFS[car.kind];
+    let want: HeroDir | null = null;
+    if (Math.abs(vx) > 0.25 || Math.abs(vy) > 0.25) want = Math.abs(vx) >= Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up');
+    let keepGoing = false;
+    if (want && want !== car.dir) {
+      const turn = (want === 'left' || want === 'right') !== (car.dir === 'left' || car.dir === 'right');
+      if (!turn) { car.dir = want; this.carSpeed = 0; }
+      else {
+        const [tw, th] = carHalf(car.kind, want);
+        if (!this.blocked(car.x, car.y, tw, th)) { car.dir = want; this.carSpeed *= 0.45; }
+        else keepGoing = true; // поворот отложен до места, где машина развернётся
+      }
+    }
+    if (want === car.dir) this.carSpeed = Math.min(def.speed, this.carSpeed + def.speed * 1.5 * dt / 1000);
+    else if (!keepGoing) this.carSpeed = Math.max(0, this.carSpeed - def.speed * 2.6 * dt / 1000);
+    const [hw, hh] = carHalf(car.kind, car.dir);
+    const ux = car.dir === 'right' ? 1 : car.dir === 'left' ? -1 : 0, uy = car.dir === 'down' ? 1 : car.dir === 'up' ? -1 : 0;
+    let dist = this.carSpeed * dt / 1000;
+    while (dist > 0) {
+      const s = Math.min(6, dist);
+      dist -= s;
+      const nx = Phaser.Math.Clamp(car.x + ux * s, hw, this.W - hw), ny = Phaser.Math.Clamp(car.y + uy * s, hh, this.H - hh);
+      if ((nx === car.x && ny === car.y) || this.blocked(nx, ny, hw, hh)) {
+        if (this.carSpeed > def.speed * 0.5) { haptics.impact('medium'); this.softShake(90, 0.002); }
+        this.carSpeed = 0;
+        break;
+      }
+      car.x = nx; car.y = ny;
+    }
+    this.heroAimAngle = Math.atan2(uy, ux);
+    this.hero.setPosition(car.x, car.y);
+    this.placeCarSprite(i);
+  }
+
+  moveStock(from: Stock, to: Stock, maxKg: number) {
+    let moved = 0;
+    for (const k of KEYS) {
+      const n = Math.min(from[k], maxKg - moved);
+      if (n <= 0) continue;
+      from[k] -= n; to[k] += n; moved += n;
+    }
+    return moved;
+  }
+
+  renderCarModal() {
+    const idx = this.activeCarIdx, car = state.cars[idx];
+    if (!car) { this.closeInventory(); return; }
+    const d = CAR_DEFS[car.kind];
+    const win = this.panel(`${d.name} · ${d.type}`);
+    win.style.width = 'min(400px, 94vw)';
+    const tw = stockW(car.trunk), bw = this.bagWeight();
+    const info = win.appendChild(document.createElement('div'));
+    info.style.cssText = 'margin:6px 0 10px;line-height:1.55;font-size:13px';
+    const parts = KEYS.filter(k => car.trunk[k] > 0).map(k => `${METALS[k].name}: ${car.trunk[k]} кг`);
+    info.innerHTML = `Багажник: <b>${tw}/${d.trunk} кг</b>${parts.length ? '<br>' + parts.join(' · ') : ''}` +
+      `<br>Мешок: <b>${bw}/${state.capacity} кг</b>` + (car.out ? '' : `<br>Стоит в боксе №${car.box + 1}`);
+    const row = win.appendChild(document.createElement('div'));
+    this.btn(row, car.out ? 'Сесть за руль' : 'Выехать из бокса', () => { if (car.out) this.enterCar(idx); else this.takeCarOut(idx); }, '#2e7d32');
+    const toTrunk = this.btn(row, 'Мешок → багажник', () => {
+      const n = this.moveStock(this.bag, car.trunk, d.trunk - stockW(car.trunk));
+      haptics.impact('light');
+      this.showToast(n > 0 ? `В багажник: ${n} кг` : 'Нечего перекладывать');
+      this.save();
+      this.renderCarModal();
+    });
+    const toBag = this.btn(row, 'Багажник → мешок', () => {
+      const n = this.moveStock(car.trunk, this.bag, state.capacity - this.bagWeight());
+      haptics.impact('light');
+      this.showToast(n > 0 ? `В мешок: ${n} кг` : 'Нечего перекладывать');
+      this.save();
+      this.renderCarModal();
+    });
+    toTrunk.disabled = bw === 0 || tw >= d.trunk;
+    toBag.disabled = tw === 0 || bw >= state.capacity;
+    [toTrunk, toBag].forEach(b => { if (b.disabled) b.style.opacity = '0.45'; });
+  }
+
+  renderCoopBuy() {
+    const i = state.coopBoxes;
+    if (i >= COOP_BOXES.length) { this.closeInventory(); return; }
+    const price = COOP_BOX_PRICES[i];
+    const win = this.panel(`ГСК «Мотор» · бокс №${i + 1}`);
+    win.style.width = 'min(380px, 94vw)';
+    const p = win.appendChild(document.createElement('div'));
+    p.style.cssText = 'margin:6px 0 12px;line-height:1.5;font-size:13px';
+    p.textContent = 'В боксе хранится машина. Машины продаются в автосалоне по соседству — каждой нужен свой свободный бокс.';
+    const b = this.btn(win, `Купить за ${fmtUsd(price)}`, () => {
+      if (state.money < price || state.coopBoxes !== i) return;
+      state.money -= price;
+      state.coopBoxes = i + 1;
+      audio.buy();
+      haptics.impact('medium');
+      this.refreshCoop();
+      this.closeInventory();
+      this.showToast(`Бокс №${i + 1} ваш! Теперь можно купить машину в автосалоне.`);
+      this.save();
+    }, '#2e7d32');
+    if (state.money < price) { b.disabled = true; b.style.opacity = '0.45'; }
+    this.btn(win, 'Отмена', () => this.closeInventory(), '#546e7a');
+  }
+
+  renderDealerCar() {
+    const k = this.dealerSel, d = CAR_DEFS[k];
+    const win = this.panel(`${d.name} · ${d.type}`);
+    win.style.width = 'min(400px, 94vw)';
+    const own = state.cars.filter(c => c.kind === k).length;
+    const free = this.freeCoopBox();
+    const info = win.appendChild(document.createElement('div'));
+    info.style.cssText = 'margin:6px 0 8px;line-height:1.55;font-size:13px';
+    info.innerHTML = `Цена: <b>${fmtUsd(d.price)}</b><br>Багажник: <b>${d.trunk} кг</b><br>Скорость: <b>${Math.round(d.speed / 5)} км/ч</b>` +
+      `<br>Ваши деньги: <b>${fmtUsd(state.money)}</b>` + (own ? `<br>У вас таких: ${own}` : '');
+    const note = win.appendChild(document.createElement('div'));
+    note.style.cssText = 'margin:0 0 10px;font-size:12px;color:#ffcc80';
+    note.textContent = free < 0
+      ? (state.coopBoxes === 0 ? 'Сначала купите бокс в ГСК «Мотор» — он справа от салона.'
+        : state.coopBoxes >= COOP_BOXES.length ? 'Все боксы ГСК заняты машинами.'
+          : 'Все ваши боксы заняты. Купите ещё бокс в ГСК «Мотор».')
+      : state.money < d.price ? `Не хватает ${fmtUsd(d.price - state.money)}.` : `Машину поставят в бокс №${free + 1}.`;
+    const b = this.btn(win, `Купить за ${fmtUsd(d.price)}`, () => {
+      const box = this.freeCoopBox();
+      if (box < 0 || state.money < d.price) return;
+      state.money -= d.price;
+      const bx = COOP_BOXES[box];
+      state.cars.push({ kind: k, trunk: emptyStock(), box, out: false, x: bx.x, y: bx.y, dir: 'down' });
+      audio.buy();
+      haptics.impact('medium');
+      this.refreshCars();
+      this.closeInventory();
+      this.showToast(`${d.name} теперь ваша! Она ждёт в боксе №${box + 1} ГСК «Мотор».`);
+      this.save();
+    }, '#2e7d32');
+    if (free < 0 || state.money < d.price) { b.disabled = true; b.style.opacity = '0.45'; }
+    this.btn(win, 'Назад', () => this.closeInventory(), '#546e7a');
+  }
   // ---------- Закрытые гаражи и мини-игра взлома ----------
   lockpickRaf?: number;
   lockpickKeyHandler?: (e: KeyboardEvent) => void;
@@ -5171,7 +6611,7 @@ class Main extends Phaser.Scene {
   }
 
   openBuildMenu() {
-    if (this.place !== 'flat' || this.settingsOpen) return;
+    if ((this.place !== 'flat' && this.place !== 'cottage') || this.settingsOpen) return;
     this.closeInventory();
     this.cancelPlacing();
     this.buildMenuOpen = true;
@@ -5195,11 +6635,62 @@ class Main extends Phaser.Scene {
     this.updateBenchZone();
   }
 
-  placeSize(kind: 'bench' | 'shelf'): [number, number] {
+  placeSize(kind: PlaceKind): [number, number] {
+    if (isFurnKind(kind)) return [FURN[kind].w, FURN[kind].h];
     return kind === 'shelf' ? [40, 28] : [44, 36];
   }
 
-  canPlaceBench(x: number, y: number, W: number, H: number, kind: 'bench' | 'shelf' = this.placing ?? 'bench') {
+  flatLivingE() { return state.flatLiving ? LIVING_E : 0; }
+
+  // Вся площадь квартиры в мире, включая гостиную слева
+  flatArea() {
+    const wing = this.flatLivingE() * (this.flatG?.scaleX ?? 1);
+    return { x: FLAT.x - wing, y: FLAT.y, w: FLAT.w + wing, h: FLAT.h };
+  }
+
+  // Проход из комнаты в гостиную не загораживаем
+  blocksLivingDoor(x: number, y: number, hw: number, hh: number) {
+    return this.flatLivingE() > 0 && Math.abs(x) < hw + 22 && Math.abs(y - this.flatLivingDoorY) < hh + 38;
+  }
+
+  resolveFurnSpot(tx0: number, ty0: number, W: number, H: number, bw: number, bh: number, wallsOnly: boolean) {
+    const hw = bw / 2, hh = bh / 2, minX = -this.flatLivingE();
+    const tx = Phaser.Math.Clamp(tx0, minX + hw + 1, W - hw - 1);
+    const ty = Phaser.Math.Clamp(ty0, hh + 1, H - hh - 1);
+    const rects = wallsOnly ? this.flatRects.slice(0, this.flatWallCount) : this.flatRects;
+    const free = (x: number, y: number) => {
+      if (Math.hypot(x - (this.hallX + 45), y - (H - 32)) < 48) return false;
+      if (this.blocksLivingDoor(x, y, hw, hh)) return false;
+      const spot = new Phaser.Geom.Rectangle(x - hw, y - hh, bw, bh);
+      return !rects.some(([a, b, c, d]) => Phaser.Geom.Intersects.RectangleToRectangle(spot, new Phaser.Geom.Rectangle(a, b, c, d)));
+    };
+    if (free(tx, ty)) return { x: tx, y: ty };
+    let best = { x: tx, y: ty }, bestD = Infinity;
+    for (let gx = minX + hw + 2; gx <= W - hw - 2; gx += 12) {
+      for (let gy = hh + 2; gy <= H - hh - 2; gy += 12) {
+        const d = (gx - tx) * (gx - tx) + (gy - ty) * (gy - ty);
+        if (d < bestD && free(gx, gy)) { bestD = d; best = { x: gx, y: gy }; }
+      }
+    }
+    return best;
+  }
+
+  buyLivingRoom() {
+    if (state.flatLiving || state.money < LIVING_PRICE) return;
+    const W = FLAT.w / this.flatG.scaleX;
+    // мебель квартиры хранится в долях всей ширины — пересчитываем под новую ширину с гостиной
+    state.furniture.forEach(f => { if (f.home === 'flat') f.x = (f.x * W + LIVING_E) / (W + LIVING_E); });
+    state.money -= LIVING_PRICE;
+    state.flatLiving = true;
+    audio.buy();
+    haptics.impact('medium');
+    this.closeBuildMenu();
+    this.frameFlat();
+    this.showToast('Гостиная готова! Проход — в левой стене комнаты.\nМебель покупается в меню стройки (B).');
+    this.save();
+  }
+
+  canPlaceBench(x: number, y: number, W: number, H: number, kind: PlaceKind = this.placing ?? 'bench') {
     const [bw, bh] = this.placeSize(kind);
     const hw = bw / 2, hh = bh / 2;
     const k = this.flatG.scaleX;
@@ -5207,14 +6698,19 @@ class Main extends Phaser.Scene {
     const spot = new Phaser.Geom.Rectangle(x - hw, y - hh, bw, bh);
     const heroBox = new Phaser.Geom.Rectangle(hx - 15, hy - 15, 30, 30);
     const doorBlocked = Math.hypot(x - (this.hallX + 45), y - (H - 32)) < 48;
-    const hitsFurniture = this.flatRects.some(([a, b, c, d]) =>
+    // ковёр можно класть под мебель — для него важны только стены
+    const rects = kind === 'rug' ? this.flatRects.slice(0, this.flatWallCount) : this.flatRects;
+    const hitsFurniture = rects.some(([a, b, c, d]) =>
       Phaser.Geom.Intersects.RectangleToRectangle(spot, new Phaser.Geom.Rectangle(a, b, c, d)));
-    return !doorBlocked && x > hw && y > hh && x < W - hw && y < H - hh &&
+    const minX = isFurnKind(kind) ? -this.flatLivingE() : 0;
+    return !doorBlocked && !this.blocksLivingDoor(x, y, hw, hh) && x > minX + hw && y > hh && x < W - hw && y < H - hh &&
       !Phaser.Geom.Intersects.RectangleToRectangle(spot, heroBox) && !hitsFurniture;
   }
 
   updateBenchPreview(worldX: number, worldY: number) {
-    if (!this.placing || this.place !== 'flat') return;
+    if (!this.placing) return;
+    if (this.place === 'cottage') { this.updateCottagePreview(worldX, worldY); return; }
+    if (this.place !== 'flat') return;
     const kind = this.placing;
     const [bw, bh] = this.placeSize(kind);
     const hw = bw / 2, hh = bh / 2;
@@ -5224,8 +6720,9 @@ class Main extends Phaser.Scene {
     const ok = this.canPlaceBench(x, y, W, H, kind);
     const g = this.benchPreview.clear().setVisible(true);
     const px = FLAT.x + (x - hw) * k, py = FLAT.y + (y - hh) * k, pw = bw * k, ph = bh * k;
-    this.benchGhost ??= this.add.image(0, 0, kind).setDepth(14);
-    this.benchGhost.setTexture(kind).setPosition(FLAT.x + x * k, FLAT.y + y * k).setDisplaySize(pw, ph).setAlpha(0.6).setTint(ok ? 0xffffff : 0xff5252).setVisible(true);
+    const tex = isFurnKind(kind) ? `furn-${kind}` : kind;
+    this.benchGhost ??= this.add.image(0, 0, tex).setDepth(14);
+    this.benchGhost.setTexture(tex).setPosition(FLAT.x + x * k, FLAT.y + y * k).setDisplaySize(pw, ph).setAlpha(0.6).setTint(ok ? 0xffffff : 0xff5252).setVisible(true);
     g.lineStyle(2, ok ? 0x00e676 : 0xff5252, 0.95).strokeRoundedRect(px, py, pw, ph, 5 * k);
   }
 
@@ -5236,7 +6733,7 @@ class Main extends Phaser.Scene {
     head.append('Строительство');
     this.btn(head, '✕', () => this.closeBuildMenu(), '#c62828');
 
-    const startPlacing = (kind: 'bench' | 'shelf', label: string) => {
+    const startPlacing = (kind: PlaceKind, label: string) => {
       this.closeBuildMenu();
       this.placing = kind;
       this.updateHammerBtn();
@@ -5269,6 +6766,29 @@ class Main extends Phaser.Scene {
         ],
       },
     ];
+    if (this.place === 'cottage') {
+      categories.length = 0;
+      categories.push(...this.cottageBuildCats(startPlacing));
+    } else categories.push({
+      title: 'Ремонт',
+      items: [{
+        name: state.flatLiving ? 'Гостиная — построена' : `Гостиная — ${fmtUsd(LIVING_PRICE)}`,
+        desc: 'Пристройка слева от комнаты: просторная гостиная под мебель.',
+        can: !state.flatLiving && state.money >= LIVING_PRICE,
+        act: () => this.buyLivingRoom(),
+      }],
+    }, {
+      title: 'Мебель',
+      items: FURN_KINDS.map(fk => {
+        const d = FURN[fk], have = state.furniture.filter(f => f.home === 'flat' && f.kind === fk).length;
+        return {
+          name: `${d.name} — ${fmtUsd(d.price)}` + (have ? ` (есть: ${have})` : ''),
+          desc: d.solid ? 'Ставится в любую комнату квартиры.' : 'Не мешает ходить, на него можно ставить мебель.',
+          can: state.money >= d.price && state.furniture.length < 300,
+          act: () => startPlacing(fk, `«${d.name}»`),
+        };
+      }),
+    });
 
     categories.forEach(cat => {
       const h = this.buildEl.appendChild(document.createElement('div'));
@@ -5403,25 +6923,33 @@ class Main extends Phaser.Scene {
     this.updateHammerBtn();
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (this.place === 'flat' && this.placing) this.updateBenchPreview(p.worldX, p.worldY);
+      if ((this.place === 'flat' || this.place === 'cottage') && this.placing) this.updateBenchPreview(p.worldX, p.worldY);
     });
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: unknown[]) => {
-      if (this.place !== 'flat' || this.buildMenuOpen || this.settingsOpen) return;
+      if ((this.place !== 'flat' && this.place !== 'cottage') || this.buildMenuOpen || this.settingsOpen) return;
       if (this.placing && p.rightButtonDown()) {
         this.cancelPlacing();
         return;
       }
       if (over.length) return;
+      if (this.place === 'cottage') { this.placeInCottage(p.worldX, p.worldY); return; }
       const k = this.flatG.scaleX, x = (p.worldX - FLAT.x) / k, y = (p.worldY - FLAT.y) / k;
       const W = FLAT.w / k, H = FLAT.h / k;
       if (!this.placing) return;
       this.updateBenchPreview(p.worldX, p.worldY);
       if (this.canPlaceBench(x, y, W, H, this.placing)) {
-        if (this.placing === 'bench') {
+        const pk = this.placing;
+        if (pk === 'bench') {
           if (state.money < BENCH_PRICE) { this.showToast('Недостаточно денег'); return; }
           state.money -= BENCH_PRICE;
           state.benches.push({ x: x / W, y: y / H, supplies: 0, job: null });
+        } else if (isFurnKind(pk)) {
+          const fd = FURN[pk], E = this.flatLivingE();
+          if (state.money < fd.price) { this.showToast('Недостаточно денег'); return; }
+          state.money -= fd.price;
+          state.furniture.push({ kind: pk, home: 'flat', x: (x + E) / (W + E), y: y / H });
+          audio.buy();
         } else {
           if (state.money < SHELF_PRICE) { this.showToast('Недостаточно денег'); return; }
           state.money -= SHELF_PRICE;
@@ -5547,6 +7075,8 @@ class Main extends Phaser.Scene {
       const ry = pad + Math.random() * (FOREST.h - pad * 2);
       // Не спавним на базе (автобус, лавка, площадка станков)
       if (rx < 650 && ry > 1360 && ry < 1940) continue;
+      // Не сажаем деревья на участке лесного дома и перед крыльцом
+      if (Math.abs(FOREST.x + rx - COTTAGE_POS.x) < 170 && FOREST.y + ry > COTTAGE_POS.y - 130 && FOREST.y + ry < COTTAGE_POS.y + 150) continue;
       // Не загромождаем главные лесные тропинки
       if (Math.abs(ry - 1800) < 58 && rx < FOREST.w - 180) continue;
       if (Math.abs(rx - 422) < 56 && ry > 240 && ry < FOREST.h - 240) continue;
@@ -5767,7 +7297,7 @@ class Main extends Phaser.Scene {
   }
 
   nearCityBus() {
-    return this.place === 'city' && Phaser.Math.Distance.Between(this.hero.x, this.hero.y, BUS_CITY_POS.x, BUS_CITY_POS.y) < 105;
+    return this.place === 'city' && this.driving < 0 && Phaser.Math.Distance.Between(this.hero.x, this.hero.y, BUS_CITY_POS.x, BUS_CITY_POS.y) < 105;
   }
   nearForestBus() {
     return this.place === 'forest' && Phaser.Math.Distance.Between(this.hero.x, this.hero.y, BUS_FOREST_POS.x, BUS_FOREST_POS.y) < 105;
@@ -6490,7 +8020,7 @@ class Main extends Phaser.Scene {
       f.alpha = Math.max(0, f.alpha - dt / 6000);
       if (f.alpha === 0 || this.place !== 'city' || !state.snowCover) f.setVisible(false);
     }
-    if (state.snowCover && this.place === 'city') {
+    if (state.snowCover && this.place === 'city' && this.driving < 0) {
       const dx = x - this.stepX, dy = y - this.stepY, d = Math.hypot(dx, dy);
       if (d > 18) {
         if (d < 80) { // после телепорта след не ставим
@@ -6501,11 +8031,11 @@ class Main extends Phaser.Scene {
         this.stepX = x; this.stepY = y;
       }
     }
-    if ((this.place === 'city' || this.place === 'flat' || this.place === 'forest') && !this.menuOpen && !this.pauseOpen && !this.settingsOpen) {
+    if (isPlayPlace(this.place) && this.driving < 0 && !this.menuOpen && !this.pauseOpen && !this.settingsOpen) {
       const sdx = x - this.heroStepX, sdy = y - this.heroStepY, sd = Math.hypot(sdx, sdy);
       if (sd > 26) {
         if (sd < 90) {
-          const surface = this.place === 'flat' ? 'flat' : this.place === 'forest' ? 'snow' : state.snowCover ? 'snow' : this.activeEvent === 'rain' ? 'rain' : 'road';
+          const surface = (this.place === 'flat' || isInterior(this.place)) ? 'flat' : this.place === 'forest' ? 'snow' : state.snowCover ? 'snow' : this.activeEvent === 'rain' ? 'rain' : 'road';
           audio.step(surface);
         }
         this.heroStepX = x; this.heroStepY = y;
@@ -6552,6 +8082,9 @@ class Main extends Phaser.Scene {
   }
 
   updateHint() {
+    const ex = this.extraHint();
+    if (ex) return this.showHint(ex.label, ex.x, ex.y, ex.act);
+    if (this.driving >= 0) { this.hint.setVisible(false); this.hintLabelActive = ''; return; }
     if (this.place === 'city') {
       if (this.nearCityBus()) {
         return this.showHint(
@@ -6755,7 +8288,7 @@ class Main extends Phaser.Scene {
     this.invOpen = false;
     this.input.keyboard?.enableGlobalCapture();
     this.input.keyboard?.resetKeys();
-    this.input.enabled = !this.menuOpen && !this.settingsOpen && !this.pauseOpen && (this.place === 'city' || this.place === 'flat' || this.place === 'forest');
+    this.input.enabled = !this.menuOpen && !this.settingsOpen && !this.pauseOpen && isPlayPlace(this.place);
     this.invEl.style.display = 'none';
     this.treeEl.style.display = 'none';
     document.querySelectorAll('.inv-ghost').forEach(g => g.remove());
@@ -7007,6 +8540,17 @@ class Main extends Phaser.Scene {
           haptics.notify('success');
           if (!this.menuOpen) this.showToast(`Станок луков #${i + 1} готов! Заберите лук в лесу.`);
         }
+      }
+    }
+    // стройка лесного дома (вариант А) идёт и офлайн
+    if (state.cottage === 1 && state.cottageBuildMs > 0) {
+      state.cottageBuildMs = Math.max(0, state.cottageBuildMs - ms);
+      if (state.cottageBuildMs === 0) {
+        state.cottage = 2;
+        audio.benchDone();
+        haptics.notify('success');
+        if (!this.menuOpen) this.showToast('Лесной дом построен! Заходите.');
+        this.refreshCottage();
       }
     }
   }
@@ -7268,7 +8812,7 @@ class Main extends Phaser.Scene {
     Object.assign(state, res.state);
     ensureCrew();
     this.bag = state.bag;
-    safeSetItem(SAVE, JSON.stringify(state));
+    if (!isTgMiniApp) safeSetItem(SAVE, JSON.stringify(state));
     this.lastHudSnap = '';
     this.lastShopSnap = '';
     this.lastLvlSnap = '';
@@ -7310,7 +8854,7 @@ class Main extends Phaser.Scene {
         pushBtn.disabled = true;
         status.textContent = 'Сохранение в облако...';
         try {
-          await fbSaveCloudSaveNow(user.uid, state, user.email);
+          await fbSaveCloudSaveNow(user.uid, state, user.email, { force: true });
           status.style.color = '#69f0ae';
           status.textContent = 'Сохранение успешно загружено в облако!';
           audio.buy();
@@ -7969,7 +9513,8 @@ class Main extends Phaser.Scene {
       this.pauseOpen = false;
       this.pauseEl.style.display = 'none';
       if (this.homeEl) this.homeEl.style.display = 'none';
-      if (this.place === 'lift' || this.place === 'hall' || this.place === 'forest') {
+      if (this.driving >= 0) this.exitCar(true);
+      if (this.place === 'lift' || this.place === 'hall' || this.place === 'forest' || isInterior(this.place)) {
         this.place = 'city';
         this.floor = 1;
         this.cameras.main.setBounds(0, 0, this.W, this.H).startFollow(this.hero, true, 0.1, 0.1);
@@ -7984,7 +9529,7 @@ class Main extends Phaser.Scene {
   closePause() {
     this.pauseOpen = false;
     if (this.pauseEl) this.pauseEl.style.display = 'none';
-    this.input.enabled = this.place === 'city' || this.place === 'flat' || this.place === 'forest';
+    this.input.enabled = isPlayPlace(this.place);
     this.layoutUI();
   }
 
@@ -8015,7 +9560,7 @@ class Main extends Phaser.Scene {
       this.openPause();
     } else {
       this.cameras.main.setVisible(true);
-      this.input.enabled = this.place === 'city' || this.place === 'flat' || this.place === 'forest';
+      this.input.enabled = isPlayPlace(this.place);
       this.layoutUI();
     }
   }
@@ -8781,28 +10326,29 @@ class Main extends Phaser.Scene {
     return dx * dx + dy * dy < 1;
   }
 
-  blocked(x: number, y: number, r = 10) {
-    if (this.place === 'flat') {
-      return this.flatSolids.some(s => x + r > s.x && x - r < s.right && y + r > s.y && y - r < s.bottom);
-    }
-    if (this.place === 'forest') {
-      return this.forestSolids.some(s => x + r > s.x && x - r < s.right && y + r > s.y && y - r < s.bottom);
-    }
-    if (this.blockedByPond(x, y, r)) return true;
-    if (state.level < FACTORY_LEVEL &&
-      x + r > FACTORY_GATE.x && x - r < FACTORY_GATE.right &&
-      y + r > FACTORY_GATE.y && y - r < FACTORY_GATE.bottom) return true;
+  // r — полуширина, ry — полувысота (для машин); по умолчанию квадрат
+  blocked(x: number, y: number, r = 10, ry = r) {
+    const hit = (s: Phaser.Geom.Rectangle) => x + r > s.x && x - r < s.right && y + ry > s.y && y - ry < s.bottom;
+    if (this.place === 'flat') return this.flatSolids.some(hit);
+    if (this.place === 'forest') return this.forestSolids.some(hit);
+    if (isInterior(this.place)) return (this.place === 'dealer' ? this.dealerSolids : this.cottageSolids).some(hit);
+    if (this.blockedByPond(x, y, Math.min(r, ry))) return true;
+    if (state.level < FACTORY_LEVEL && hit(FACTORY_GATE)) return true;
     const x0 = Math.floor((x - r) / GRID_CELL), x1 = Math.floor((x + r) / GRID_CELL);
-    const y0 = Math.floor((y - r) / GRID_CELL), y1 = Math.floor((y + r) / GRID_CELL);
+    const y0 = Math.floor((y - ry) / GRID_CELL), y1 = Math.floor((y + ry) / GRID_CELL);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
         const cell = this.cityGrid.get(cy * 100 + cx);
         if (!cell) continue;
-        for (let i = 0; i < cell.length; i++) {
-          const s = cell[i];
-          if (x + r > s.x && x - r < s.right && y + r > s.y && y - r < s.bottom) return true;
-        }
+        for (let i = 0; i < cell.length; i++) if (hit(cell[i])) return true;
       }
+    }
+    // припаркованные машины (кроме той, в которой сидим)
+    for (let i = 0; i < state.cars.length; i++) {
+      const c = state.cars[i];
+      if (!c.out || i === this.driving) continue;
+      const [hw, hh] = carHalf(c.kind, c.dir);
+      if (x + r > c.x - hw && x - r < c.x + hw && y + ry > c.y - hh && y - ry < c.y + hh) return true;
     }
     return false;
   }
@@ -8916,6 +10462,17 @@ class Main extends Phaser.Scene {
       }
       if (ci === GARAGE_COL_IDX && (ri === 1 || ri === 2 || ri === 3)) {
         if (ctx) { ctx.fillStyle = '#4e5866'; ctx.fillRect(ix, iy, iw, ih); }
+        return;
+      }
+      const inBlock = (r: { x: number; y: number; w: number; h: number }) => r.x >= x0 && r.x + r.w <= x1 && r.y >= y0 && r.y + r.h <= y1;
+      if (inBlock(DEALER_RECT) || inBlock(COOP_RECT)) {
+        // rng расходуем как у обычного квартала, чтобы остальной город не изменился
+        const nx0 = iw > 200 ? 2 : 1, ny0 = ih > 200 ? 2 : 1;
+        for (let a = 0; a < nx0; a++) for (let b = 0; b < ny0; b++) {
+          const cw = iw / nx0, ch = ih / ny0, m = 6 + rng.frac() * 8;
+          this.drawBuildingCanvas(null, false, ix + a * cw + m, iy + b * ch + m, cw - m * 2, ch - m * 2, rng.pick(palette), rng);
+        }
+        this.drawCarLot(ctx, addSolids, inBlock(DEALER_RECT) ? 'dealer' : 'coop', ix, iy, iw, ih);
         return;
       }
       const nx = iw > 200 ? 2 : 1, ny = ih > 200 ? 2 : 1;
@@ -9557,6 +11114,12 @@ class Main extends Phaser.Scene {
     }
     if (this.invOpen || this.settingsOpen || this.pauseOpen || this.buildMenuOpen || this.menuOpen || this.place === 'lift' || this.place === 'hall') vx = vy = 0;
 
+    // за рулём героем управляет машина (герой скрыт и едет вместе с ней)
+    if (this.driving >= 0) {
+      if (this.place === 'city') this.updateDriving(vx, vy, safeDt);
+      vx = vy = 0;
+    }
+    if (this.carSprites.length !== state.cars.length) this.refreshCars();
     // анимация ходьбы и поворот спрайта (4 направления)
     if (vx !== 0 || vy !== 0) this.heroAimAngle = Math.atan2(vy, vx);
     this.heroDir = stepHeroAnim(this.hero, this.heroDir, vx, vy);
@@ -9565,31 +11128,39 @@ class Main extends Phaser.Scene {
     const scale = len > 1 ? 1 / len : 1;
     const size = this.place === 'flat' ? this.flatScale : 1;
     const mx = vx * scale * sp * size * safeDt / 1000, my = vy * scale * sp * size * safeDt / 1000;
-    const area = this.place === 'flat' ? FLAT : this.place === 'forest' ? FOREST : { x: 0, y: 0, w: this.W, h: this.H };
+    const area = this.place === 'flat' ? this.flatArea() : this.place === 'forest' ? FOREST : isInterior(this.place) ? this.interiorRect() : { x: 0, y: 0, w: this.W, h: this.H };
     const prevX = this.hero.x, prevY = this.hero.y;
     const nx = Phaser.Math.Clamp(this.hero.x + mx, area.x + 10 * size, area.x + area.w - 10 * size);
     if (!this.blocked(nx, this.hero.y, 10 * size)) this.hero.x = nx;
     const ny = Phaser.Math.Clamp(this.hero.y + my, area.y + 10 * size, area.y + area.h - 10 * size);
     if (!this.blocked(this.hero.x, ny, 10 * size)) this.hero.y = ny;
 
-    if (this.place === 'flat' && this.placing && (this.hero.x !== prevX || this.hero.y !== prevY)) {
+    if ((this.place === 'flat' || this.place === 'cottage') && this.placing && (this.hero.x !== prevX || this.hero.y !== prevY)) {
       this.updateBenchPreview(this.input.activePointer.worldX, this.input.activePointer.worldY);
     }
 
     // вход в дом
-    if (this.place === 'city' && Math.abs(this.hero.x - HOUSE_DOOR.x) < 24 && Math.abs(this.hero.y - HOUSE_DOOR.y - 14) < 12) this.askEnter();
+    if (this.place === 'city' && this.driving < 0 && Math.abs(this.hero.x - HOUSE_DOOR.x) < 24 && Math.abs(this.hero.y - HOUSE_DOOR.y - 14) < 12) this.askEnter();
     // выход из квартиры через дверь в прихожей
     if (this.place === 'flat' && Math.abs(this.hero.x - FLAT.x - (this.hallX + 45) * this.flatG.scaleX) < 26 * this.flatG.scaleX && this.hero.y > FLAT.y + FLAT.h - 16 * this.flatScale) this.showHome('hall');
 
+    // выход из автосалона через дверь внизу
+    // выход из лесного дома через дверь внизу главной комнаты
+    if (this.place === 'cottage' && this.hero.y > COTTAGE_INT.y + COTTAGE_INT.h - 18 && Math.abs(this.hero.x - COTTAGE_INT.x - 180) < 36) this.leaveCottage();
+    if (this.place === 'dealer' && this.hero.y > DEALER_INT.y + DEALER_INT.h - 18 && Math.abs(this.hero.x - DEALER_INT.x - DEALER_INT.w / 2) < 40) this.leaveDealer();
     if (this.place === 'city') {
       const hx = this.hero.x, hy = this.hero.y;
       const scanRSq = state.detector ? 260 * 260 : 0;
-      const magnetR = (state.magnet ? 130 : 0) + MAGNET_SKILLS[state.magnetSkill];
+      const car = this.driving >= 0 ? state.cars[this.driving] : undefined;
+      // в машине магнит не работает, лом собирается в багажник
+      const magnetR = car ? 0 : (state.magnet ? 130 : 0) + MAGNET_SKILLS[state.magnetSkill];
       const magnetRSq = magnetR * magnetR;
       const cullR = Math.max(270, magnetR + 20);
-      const pickupSq = 24 * 24;
+      const pickupSq = car ? Math.pow(CAR_DEFS[car.kind].wid / 2 + 16, 2) : 24 * 24;
       const heavySq = 28 * 28;
-      let bagW = this.bagWeight();
+      const store = car ? car.trunk : this.bag;
+      const storeCap = car ? CAR_DEFS[car.kind].trunk : state.capacity;
+      let bagW = car ? stockW(car.trunk) : this.bagWeight();
 
       for (let i = this.piles.length - 1; i >= 0; i--) {
         const p = this.piles[i];
@@ -9601,7 +11172,7 @@ class Main extends Phaser.Scene {
         let dSq = dx * dx + dy * dy;
 
         if (magnetR > 0 && p.heavy === undefined && p.visible && dSq < magnetRSq && dSq > 1 &&
-          bagW + p.weight <= state.capacity && this.cachedSight(p, hx, hy)) {
+          bagW + p.weight <= storeCap && this.cachedSight(p, hx, hy)) {
           const d = Math.sqrt(dSq);
           const step = Math.min(d, (220 + state.magnetSkill * 20 + (magnetR - d) * 2.5) * safeDt / 1000);
           const px = p.x + (dx / d) * step, py = p.y + (dy / d) * step;
@@ -9623,6 +11194,13 @@ class Main extends Phaser.Scene {
         }
 
         if (p.heavy !== undefined) {
+          if (car) {
+            if (dSq < pickupSq && this.time.now > this.heavyWarnAt) {
+              this.heavyWarnAt = this.time.now + 4000;
+              this.showToast(`${HEAVY[p.heavy].name}: тяжёлое берут только пешком`);
+            }
+            continue;
+          }
           if (dSq < heavySq && state.heavy.length >= MAX_HEAVY && this.time.now > this.heavyWarnAt) {
             this.heavyWarnAt = this.time.now + 4000;
             audio.error();
@@ -9642,10 +11220,14 @@ class Main extends Phaser.Scene {
           }
           continue;
         }
-        if (dSq < pickupSq && p.visible && bagW + p.weight <= state.capacity) {
+        if (car && dSq < pickupSq && p.visible && bagW + p.weight > storeCap && this.time.now > this.carWarnAt) {
+          this.carWarnAt = this.time.now + 4000;
+          this.showToast('Багажник полон — сдайте лом на приёмке');
+        }
+        if (dSq < pickupSq && p.visible && bagW + p.weight <= storeCap) {
           let m = p.metal;
           if (state.detector && m !== 'rare' && Math.random() < 0.03 + 0.01 * state.luck) m = 'rare';
-          this.bag[m] += p.weight;
+          store[m] += p.weight;
           bagW += p.weight;
           state.stats.kg += p.weight;
           if (m === 'rare') state.stats.rare += p.weight;
@@ -9664,12 +11246,16 @@ class Main extends Phaser.Scene {
         }
       }
       // сдача (приёмка или скупщик у ларька во время события)
-      const atDepot = Math.abs(hx - DEPOT.x) < 90 && Math.abs(hy - DEPOT.y) < 60;
+      const dm = car ? 40 : 0;
+      const atDepot = Math.abs(hx - DEPOT.x) < 90 + dm && Math.abs(hy - DEPOT.y) < 60 + dm;
       const atBuyer = this.activeEvent === 'buyer' && Phaser.Math.Distance.Between(hx, hy, BUYER_POS.x, BUYER_POS.y) < 60;
       if (atDepot || atBuyer) {
         let rawSum = 0;
-        const kg = bagW;
-        KEYS.forEach(k => { rawSum += this.bag[k] * METALS[k].price; this.bag[k] = 0; });
+        const kg = this.bagWeight() + (car ? stockW(car.trunk) : 0);
+        KEYS.forEach(k => {
+          rawSum += this.bag[k] * METALS[k].price; this.bag[k] = 0;
+          if (car) { rawSum += car.trunk[k] * METALS[k].price; car.trunk[k] = 0; }
+        });
         const mult = this.activeEvent === 'buyer' ? BUYER_SELL_MULT : 1;
         const sum = Math.round(rawSum * mult);
         if (sum) {
@@ -10609,37 +12195,33 @@ if (isTgMiniApp && tg?.CloudStorage?.getItems) {
     started = true;
     bootGame();
   };
-  const keys = ['st_n', ...Array.from({ length: CLOUD_MAX_CHUNKS }, (_, i) => `st_${i}`)];
   const fallback = window.setTimeout(() => {
     if (!tgCloudReady) tgCloudLoadFailed = true;
     startOnce();
-  }, 6000);
-  tg.CloudStorage.getItems(keys, (err, vals) => {
-    window.clearTimeout(fallback);
-    if (started) return;
-    if (!err && vals) {
-      const n = Number(vals.st_n) || 0;
-      if (n > 0) {
-        let raw = '';
-        for (let i = 0; i < Math.min(n, CLOUD_MAX_CHUNKS); i++) raw += vals[`st_${i}`] ?? '';
-        try {
-          const parsed = JSON.parse(decodeSave(raw));
-          const res = loadAndSanitizeState(parsed);
-          Object.assign(state, res.state);
-          ensureCrew();
-          saveWasRepaired = res.repaired;
-          tgCloudReady = true;
-        } catch {
-          // Битый/неполный ответ — не разрешаем перезаписывать облако пустым сейвом!
-          tgCloudLoadFailed = true;
-        }
-      } else {
-        // Новый игрок в Telegram (st_n отсутствует или 0)
-        tgCloudReady = true;
-      }
-    } else {
-      tgCloudLoadFailed = true;
+  }, 12000);
+  const loadWithRetry = async () => {
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { return await tgLoadCloud(); } catch (e) { lastErr = e; await new Promise(r => window.setTimeout(r, 700)); }
     }
+    throw lastErr;
+  };
+  void loadWithRetry().then(res => {
+    if (started) return;
+    if (res.json) {
+      const parsed = JSON.parse(res.json);
+      const st = loadAndSanitizeState(parsed);
+      Object.assign(state, st.state);
+      ensureCrew();
+      saveWasRepaired = st.repaired;
+    }
+    tgHead = res.head;
+    tgCloudReady = true;
+  }).catch(() => {
+    // Битый/неполный ответ — не разрешаем перезаписывать облако пустым сейвом!
+    tgCloudLoadFailed = true;
+  }).finally(() => {
+    window.clearTimeout(fallback);
     startOnce();
   });
 } else {
